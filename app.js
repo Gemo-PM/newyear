@@ -10,7 +10,7 @@ const av = (a, s) => a ? DW.svg(a, s) : DW.mystery(s);
 
 let sb = null, anon = null, session = null, priv = null;
 let ev = null, paper = null, board = null, busy = false, pollT = null, chatT = null, editIdx = -1, stKey = '';
-let msgs = [], lastMsg = 0, authing = false, recovering = false;
+let msgs = [], lastMsg = 0, authing = false, recovering = false, tab = 'home';
 
 /* ---------- decor: papers in the bowl + fireworks ---------- */
 {let s=11;const r=()=>(s=(s*9301+49297)%233280)/233280;const cols=['#fffdf6','#f2d48a','#ffc2d1','#cfe0ff','#fff0c9','#e6d9ff'];let h='';
@@ -74,6 +74,65 @@ async function setupKeys(pw){
 }
 async function openSealed(s){if(!s||!priv)return null;try{return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt(RSA,priv,b64d(s))))}catch{return null}}
 
+/* ---------- sound effects (made on the fly, no audio files) ---------- */
+const LS={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}};
+const SFX=(()=>{let ac=null,out=null,nb=null;
+  const on=()=>LS.get('ny-sound')!=='off';
+  const ctx=()=>{if(!on())return null;if(!ac){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;ac=new A();out=ac.createGain();out.gain.value=.6;out.connect(ac.destination)}
+    if(ac.state==='suspended')ac.resume();return ac};
+  const noise=()=>{if(nb)return nb;const n=ac.sampleRate*2;nb=ac.createBuffer(1,n,ac.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;return nb};
+  const tone=(f,t,dur,vol,type='sine')=>{const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.012);g.gain.exponentialRampToValueAtTime(.0008,t+dur);o.connect(g).connect(out);o.start(t);o.stop(t+dur+.05)};
+  // soft snare roll that builds while the bowl shakes
+  function roll(dur){const a=ctx();if(!a)return;const t=a.currentTime,s=a.createBufferSource();s.buffer=noise();s.loop=true;
+    const bp=a.createBiquadFilter();bp.type='bandpass';bp.frequency.value=1900;bp.Q.value=.8;
+    const trem=a.createGain();trem.gain.value=.5;const lfo=a.createOscillator(),lg=a.createGain();lg.gain.value=.5;lfo.frequency.setValueAtTime(13,t);lfo.frequency.linearRampToValueAtTime(24,t+dur);lfo.connect(lg).connect(trem.gain);
+    const g=a.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.06,t+.15);g.gain.linearRampToValueAtTime(.2,t+dur);g.gain.linearRampToValueAtTime(0,t+dur+.1);
+    s.connect(bp).connect(trem).connect(g).connect(out);s.start(t);lfo.start(t);s.stop(t+dur+.15);lfo.stop(t+dur+.15)}
+  // papers rustling against the glass
+  function rustle(dur,loud=1){const a=ctx();if(!a)return;const t0=a.currentTime,hp=a.createBiquadFilter();hp.type='highpass';hp.frequency.value=2600;hp.connect(out);
+    for(let x=0;x<dur;x+=.05+Math.random()*.08){const t=t0+x,s=a.createBufferSource(),g=a.createGain(),v=(.05+Math.random()*.1)*loud;s.buffer=noise();
+      g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.008);g.gain.exponentialRampToValueAtTime(.001,t+.07);s.connect(g).connect(hp);s.start(t,Math.random()*1.5,.09)}}
+  function whoosh(dur){const a=ctx();if(!a)return;const t=a.currentTime,s=a.createBufferSource(),bp=a.createBiquadFilter(),g=a.createGain();s.buffer=noise();s.loop=true;
+    bp.type='bandpass';bp.Q.value=1.2;bp.frequency.setValueAtTime(300,t);bp.frequency.exponentialRampToValueAtTime(2600,t+dur*.8);
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.16,t+dur*.55);g.gain.linearRampToValueAtTime(0,t+dur);s.connect(bp).connect(g).connect(out);s.start(t);s.stop(t+dur+.05)}
+  // a little music-box tune under the whole draw
+  function music(dur){const a=ctx();if(!a)return;const t0=a.currentTime+.05,N=[784,659,784,880,1047,880,784,659,587,659,784,1047,1175,1047,880,784];
+    for(let i=0,t=t0;t<t0+dur-.2;i++,t+=.26)tone(N[i%N.length],t,.55,.045,'triangle')}
+  function chime(){const a=ctx();if(!a)return;const t=a.currentTime;[1047,1319,1568,2093].forEach((f,i)=>{tone(f,t+i*.09,1.4,.09);tone(f*2,t+i*.09,.6,.02)})}
+  function pops(n=5){const a=ctx();if(!a)return;const t0=a.currentTime;for(let i=0;i<n;i++){const t=t0+.1+Math.random()*.9,o=a.createOscillator(),g=a.createGain();
+    o.frequency.setValueAtTime(700+Math.random()*500,t);o.frequency.exponentialRampToValueAtTime(140,t+.09);g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.001,t+.1);o.connect(g).connect(out);o.start(t);o.stop(t+.12)}}
+  return{on,set:v=>LS.set('ny-sound',v?null:'off'),unlock:()=>ctx(),roll,rustle,whoosh,music,chime,pops};
+})();
+const sndIcon=on=>`<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/>${on?'<path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>':'<path d="m16 9.5 5 5m0-5-5 5"/>'}</svg>`;
+function paintSound(){const on=SFX.on();const b=$('#sndBtn');b.innerHTML=sndIcon(on);b.setAttribute('aria-pressed',on);b.title=on?'Sound on':'Sound off';
+  const sw=$('#sndSw');if(sw)sw.setAttribute('aria-checked',on)}
+function toggleSound(){SFX.set(!SFX.on());paintSound();if(SFX.on()){SFX.chime()}toast(SFX.on()?'Sound effects on.':'Sound effects off.')}
+
+/* ---------- updates ---------- */
+const VERSION=window.NY_VERSION||'web';
+const newer=(a,b)=>{const pa=String(a).replace(/^\D+/,'').split('.').map(Number),pb=String(b).replace(/^\D+/,'').split('.').map(Number);
+  for(let i=0;i<Math.max(pa.length,pb.length);i++){const x=pa[i]||0,y=pb[i]||0;if(x!==y)return x>y}return false};
+let upd=null; // {version,url} when a newer Android build exists
+async function checkUpdates(manual){
+  if(NATIVE){
+    if(!C.repo){if(manual)toast("Updates aren't set up for this build.");return}
+    try{const r=await fetch(`https://api.github.com/repos/${C.repo}/releases/latest`,{headers:{Accept:'application/vnd.github+json'},cache:'no-store'});if(!r.ok)throw new Error();
+      const j=await r.json(),v=(j.tag_name||'').replace(/^app-/,''),apk=(j.assets||[]).find(x=>/\.apk$/i.test(x.name));
+      LS.set('ny-upd-at',String(Date.now()));
+      if(apk&&VERSION!=='web'&&newer(v,VERSION)){upd={version:v,url:apk.browser_download_url,notes:j.body||''};showUpd()}
+      else{upd=null;$('#updBar').hidden=true;if(manual)toast(`You're up to date (version ${VERSION}).`)}
+    }catch{if(manual)toast("Couldn't check for updates. Check your connection.")}
+    if(tab==='me')paintUpd();return}
+  // website: ask the browser for a fresh copy of the app files
+  try{const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();
+    if(reg){await reg.update();const w=reg.installing||reg.waiting;if(w){toast('Updating…');w.addEventListener('statechange',()=>{if(w.state==='activated')location.reload()});setTimeout(()=>location.reload(),2500);return}}
+    if(manual)toast("You're on the latest version.")}catch{if(manual)toast("Couldn't check for updates. Check your connection.")}}
+function showUpd(){if(!upd)return;if(LS.get('ny-upd-skip')===upd.version)return;$('#updText').textContent=`Version ${upd.version} is available.`;$('#updGo').href=upd.url;$('#updBar').hidden=false}
+$('#updX').onclick=()=>{if(upd)LS.set('ny-upd-skip',upd.version);$('#updBar').hidden=true};
+function paintUpd(){const el=$('#updInfo');if(!el)return;
+  el.innerHTML=upd?`<b>Version ${esc(upd.version)} is ready</b><span class="sub" style="margin:0">You have ${esc(VERSION)}. Download it, then open the file to install. Your events stay.</span><div class="row start"><a class="btn" href="${esc(upd.url)}">Download update</a></div>`
+    :`<span class="sub" style="margin:0">${NATIVE?`Version ${esc(VERSION)}`:'Website version'} · ${LS.get('ny-upd-at')?'checked '+esc(fmtTime(+LS.get('ny-upd-at'))):'not checked yet'}</span>`}
+
 /* ---------- boot ---------- */
 if(!C.url||!C.key||!window.supabase){
   hero('<h1>Almost ready</h1><p class="lead">This app has not been connected to its database yet.</p>');
@@ -85,42 +144,56 @@ sb.auth.onAuthStateChange((evt,s)=>{setTimeout(()=>{
   if(evt==='PASSWORD_RECOVERY'){recovering=true;session=s;renderNewPassword();return}
   const had=!!session;session=s;
   if(evt==='SIGNED_IN'&&!had&&!authing&&!recovering)route();
-  if(evt==='SIGNED_OUT'){priv=null;route()}
+  if(evt==='SIGNED_OUT'){priv=null;closeEvent();route()}
 },0)});
 window.addEventListener('popstate',route);
 document.addEventListener('click',e=>{const a=e.target.closest('a[data-nav]');if(!a)return;e.preventDefault();go(a.dataset.nav)});
 function go(qs){history.pushState(null,'',qs?'?'+qs:location.pathname);route()}
-$('#outBtn').onclick=async()=>{if(session)await idbSet(session.user.id,null);priv=null;await sb.auth.signOut();toast('Signed out.')};
+const tabQs=t=>t==='home'?'':'t='+t+(ev?'&e='+ev.id:'');
+document.querySelectorAll('#tabbar [data-tab]').forEach(b=>b.onclick=()=>{if(b.dataset.tab===tab){window.scrollTo({top:0,behavior:'smooth'});return}go(tabQs(b.dataset.tab))});
+$('#abTitle').onclick=()=>go('');
+$('#sndBtn').onclick=toggleSound;
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ev){refresh();pollChat()}});
 
 let deferred=null;
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;$('#installBtn').hidden=false});
-$('#installBtn').onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;$('#installBtn').hidden=true};
-window.addEventListener('appinstalled',()=>{$('#installBtn').hidden=true;toast('Installed! Open it from your home screen.')});
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;if(tab==='me'&&session)renderMe()});
+window.addEventListener('appinstalled',()=>{deferred=null;toast('Installed! Open it from your home screen.')});
 const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent),standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
 if(!NATIVE&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(NATIVE&&Date.now()-(+LS.get('ny-upd-at')||0)>6*3600e3)setTimeout(()=>checkUpdates(false),3000);
 
 function stopTimers(){clearInterval(pollT);clearInterval(chatT);pollT=chatT=null}
+function closeEvent(){stopTimers();ev=null;paper=null;board=null;stKey='';editIdx=-1;msgs=[];lastMsg=0}
+function appMode(on){document.body.classList.toggle('app',on);$('#tabbar').hidden=!on;$('#appbar').hidden=!on;if(!on)$('#hero').hidden=false}
 async function route(){
-  stopTimers();ev=null;paper=null;board=null;stKey='';editIdx=-1;msgs=[];lastMsg=0;
   if(recovering)return;
   const {data}=await sb.auth.getSession();session=data.session;
-  $('#outBtn').hidden=!session;
-  const p=new URLSearchParams(location.search);
-  if(!session)return renderAuth(p.get('join'));
+  let p=new URLSearchParams(location.search);
+  if(!session){closeEvent();appMode(false);return renderAuth(p.get('join'))}
   if(!priv)priv=await idbGet(session.user.id);
-  if(!priv)return renderUnlock();
-  if(p.get('join')){const code=p.get('join');try{const id=await rpc('ny_join_event',{p_code:code});toast("You're in the bowl!");history.replaceState(null,'','?e='+id);return openEvent(id)}catch(e){toast(errText(e));history.replaceState(null,'',location.pathname)}}
-  if(p.get('e'))return openEvent(p.get('e'));
-  renderHome();
+  if(!priv){closeEvent();appMode(false);return renderUnlock()}
+  if(p.get('join')){const code=p.get('join');
+    try{const id=await rpc('ny_join_event',{p_code:code});toast("You're in the bowl!");history.replaceState(null,'','?t=draw&e='+id)}
+    catch(e){toast(errText(e));history.replaceState(null,'',location.pathname)}
+    p=new URLSearchParams(location.search)}
+  tab=['home','draw','chat','wish','me'].includes(p.get('t'))?p.get('t'):(p.get('e')?'draw':'home');
+  const want=p.get('e')||LS.get('ny-ev');
+  if(want&&(!ev||ev.id!==want))await loadEvent(want,!!p.get('e'));
+  renderTab();
+}
+async function loadEvent(id,loud){closeEvent();
+  try{ev=await rpc('ny_event',{p_event:id})}catch(er){if(loud)toast(errText(er));LS.set('ny-ev',null);ev=null;return}
+  LS.set('ny-ev',id);await loadPaper();
+  pollT=setInterval(refresh,20000);chatT=setInterval(pollChat,4000);pollChat();
 }
 const lockIcon='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>';
 async function afterPassword(pw){const r=await setupKeys(pw);if(r==='replaced')toast('Your password changed, so your secret key was renewed. If a draw already started, ask its creator to reset it.')}
 
 /* ---------- sign in ---------- */
+const brandLine='<div class="brand">New Year Draw</div>';
 function renderAuth(code){
   showPit(false);stage('');document.title='New Year Draw';
-  hero(`<h1>A gift exchange where everyone is a secret dwarf</h1>
+  hero(`${brandLine}<h1>A gift exchange where everyone is a secret dwarf</h1>
   <p class="lead">${code?`You've been invited to a draw (code <b>${esc(code)}</b>). `:''}When the draw starts you become one of the Seven Dwarfs. Nobody can tell which one is you: not the other players, not the creator, and not the database.</p>
   <div class="dwarfrow">${DW.NAMES.map(n=>av(n,46)).join('')}</div>
   <form class="auth form" id="af" autocomplete="on">
@@ -140,7 +213,8 @@ function renderAuth(code){
     catch(er){toast(/invalid login/i.test(er.message)?'Wrong email or password.':errText(er))}finally{authing=false;const b=$('#aGo');if(b){b.disabled=false;b.textContent=mode==='in'?'Sign in':'Create account'}}};
   $('#aForgot').onclick=async()=>{const email=$('#aE').value.trim();if(!email){toast('Type your email first.');$('#aE').focus();return}
     const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:SITE});toast(error?errText(error):'If that email has an account, a reset link is on its way.')};
-  $('#main').innerHTML=`<div class="grid"><section class="card"><h2>How it works</h2><ul class="wl">
+  $('#main').className='band';
+  $('#main').innerHTML=`<div class="stack"><section class="card"><h2>How it works</h2><ul class="wl">
     <li><span class="num">1</span><div class="tx"><b>Someone creates the event</b><div class="nt2">They share an invite link or a 6-letter code. The creator plays too.</div></div></li>
     <li><span class="num">2</span><div class="tx"><b>Everyone joins on their own</b><div class="nt2">Up to 7 people, one for each dwarf.</div></div></li>
     <li><span class="num">3</span><div class="tx"><b>The draw starts</b><div class="nt2">Everyone gets a random dwarf and a folded paper. Open the app and pull yours from the fishbowl.</div></div></li>
@@ -148,89 +222,81 @@ function renderAuth(code){
   </ul></section><section class="card"><h2>Secret by design</h2><p class="sub" style="margin:0">Your paper is locked with a key only your password can open. The database stores dwarfs, wishlists and chat with no link to any account, so even someone looking at the database can't tell who is who.</p></section></div>`;
 }
 function renderUnlock(){
-  showPit(false);stage('');
-  hero(`<h1>Unlock your secret key</h1><p class="lead">For your privacy, your dwarf is locked with your password. Enter it once on this device.</p>
-  <form class="auth form" id="uf"><label>Password<input id="uP" type="password" autocomplete="current-password" required></label><div class="row"><button class="gold" id="uGo">Unlock</button></div></form>`);
+  showPit(false);stage('');$('#main').className='band';
+  hero(`${brandLine}<h1>Unlock your secret key</h1><p class="lead">For your privacy, your dwarf is locked with your password. Enter it once on this device.</p>
+  <form class="auth form" id="uf"><label>Password<input id="uP" type="password" autocomplete="current-password" required></label><div class="row"><button class="gold" id="uGo">Unlock</button><button type="button" class="linkbtn" id="uOut" style="color:#f5ead0">Use another account</button></div></form>`);
   $('#main').innerHTML='';
+  $('#uOut').onclick=()=>sb.auth.signOut();
   $('#uf').onsubmit=async e=>{e.preventDefault();const pw=$('#uP').value;$('#uGo').disabled=true;
     try{const {error}=await sb.auth.signInWithPassword({email:session.user.email,password:pw});if(error)throw error;await afterPassword(pw);route()}
     catch(er){toast(/invalid login/i.test(er.message)?'Wrong password.':errText(er))}finally{const b=$('#uGo');if(b)b.disabled=false}};
 }
 function renderNewPassword(){
-  showPit(false);stage('');
-  hero(`<h1>Set a new password</h1><form class="auth form" id="np"><label>New password<input id="npP" type="password" autocomplete="new-password" minlength="8" required></label><div class="row"><button class="gold">Save password</button></div></form>`);
+  appMode(false);showPit(false);stage('');$('#main').className='band';
+  hero(`${brandLine}<h1>Set a new password</h1><form class="auth form" id="np"><label>New password<input id="npP" type="password" autocomplete="new-password" minlength="8" required></label><div class="row"><button class="gold">Save password</button></div></form>`);
   $('#main').innerHTML='';
   $('#np').onsubmit=async e=>{e.preventDefault();const pw=$('#npP').value;const {error}=await sb.auth.updateUser({password:pw});if(error){toast(errText(error));return}
     recovering=false;const {data}=await sb.auth.getSession();session=data.session;await afterPassword(pw);toast('Password saved.');history.replaceState(null,'',location.pathname);route()};
 }
 
+/* ---------- tabs ---------- */
+function renderTab(){
+  appMode(true);paintSound();
+  document.querySelectorAll('#tabbar [data-tab]').forEach(b=>b.toggleAttribute('aria-current',b.dataset.tab===tab));
+  document.querySelectorAll('#tabbar [aria-current]').forEach(b=>b.setAttribute('aria-current','page'));
+  const onEv=!!ev&&tab!=='home';
+  $('#abText').textContent=onEv?ev.name:'New Year Draw';$('#abCaret').style.display=onEv?'':'none';$('#abTitle').classList.toggle('brandy',!onEv);
+  $('#hero').hidden=!(tab==='draw'&&ev);showPit(tab==='draw'&&!!ev);
+  $('#main').className='band tab-'+tab;stKey='';
+  if(tab==='home')renderHome();else if(tab==='me')renderMe();else if(!ev)renderNoEvent();else({draw:renderDraw,chat:renderChatTab,wish:renderWish})[tab]();
+  document.title=onEv?ev.name+' · New Year Draw':'New Year Draw';
+  updateBadge();if(tab!=='chat')window.scrollTo(0,0);
+}
+function renderNoEvent(){
+  $('#main').innerHTML=`<div class="stack"><section class="card center-card">${av(null,72)}<h2>Pick an event first</h2><p class="sub">Open one of your gift exchanges on the Home tab, or join one with a code.</p><div class="row"><a class="btn" href="./" data-nav="">Go to Home</a></div></section></div>`}
+
 /* ---------- home ---------- */
 async function renderHome(){
-  showPit(false);stage('');document.title='New Year Draw';
-  hero(`<h1>Your gift exchanges</h1><p class="lead">Open an event to draw and chat, or join one with a code.</p>`);
-  $('#main').innerHTML=`<div class="grid"><div><section class="card"><h2>My events</h2><ul class="evs" id="evs"><li class="empty">Loading…</li></ul></section>
-    ${/android/i.test(navigator.userAgent)&&!NATIVE&&!standalone&&C.apk?`<section class="card"><h2>Get the Android app</h2><p class="sub">Install the app file on your phone. Android may ask you to allow installs from your browser.</p><div class="row start"><a class="btn" href="${esc(C.apk)}">Download APK</a></div></section>`:''}
-    ${isIOS&&!standalone?'<section class="card"><h2>Use it like an app</h2><p class="sub" style="margin:0">On iPhone or iPad, tap the Share button in Safari, then "Add to Home Screen".</p></section>':''}</div>
-    <div><section class="card"><h2>Join an event</h2><form class="form" id="jf"><label>Invite code<input id="jC" maxlength="6" autocapitalize="characters" placeholder="e.g. K7Q2MD" required style="text-transform:uppercase;letter-spacing:.12em"></label><div class="row start"><button>Join</button></div></form></section>
+  $('#main').innerHTML=`<div class="stack">
+    <div class="pagehead"><h1>Your gift exchanges</h1><p class="sub">Open an event to draw, chat and fill in your wishlist.</p></div>
+    <section><ul class="evs" id="evs"><li class="empty">Loading…</li></ul></section>
+    <section class="card"><h2>Join an event</h2><form class="form" id="jf"><label>Invite code<input id="jC" maxlength="6" autocapitalize="characters" placeholder="e.g. K7Q2MD" required style="text-transform:uppercase;letter-spacing:.12em"></label><div class="row start"><button>Join</button></div></form></section>
     <section class="card"><h2>Create an event</h2><p class="sub">You'll play too, as a secret dwarf like everyone else.</p><form class="form" id="cf">
       <label>Event name<input id="cN" maxlength="60" value="New Year Draw ${NY}" required></label>
       <div class="f2"><label>Budget (₱)<input id="cB" maxlength="20" inputmode="numeric" placeholder="500"></label><label>Exchange date<input id="cD" type="date"></label></div>
-      <div class="row start"><button class="ghost">Create event</button></div></form></section></div></div>`;
-  $('#jf').onsubmit=async e=>{e.preventDefault();try{const id=await rpc('ny_join_event',{p_code:$('#jC').value.trim()});toast("You're in the bowl!");go('e='+id)}catch(er){toast(errText(er))}};
+      <div class="row start"><button class="ghost">Create event</button></div></form></section></div>`;
+  $('#jf').onsubmit=async e=>{e.preventDefault();try{const id=await rpc('ny_join_event',{p_code:$('#jC').value.trim()});toast("You're in the bowl!");go('t=draw&e='+id)}catch(er){toast(errText(er))}};
   $('#cf').onsubmit=async e=>{e.preventDefault();const b=e.submitter;if(b)b.disabled=true;
-    try{const id=await rpc('ny_create_event',{p_name:$('#cN').value.trim(),p_budget:$('#cB').value.trim(),p_date:$('#cD').value||null});toast('Event created. Share the invite!');go('e='+id)}catch(er){toast(errText(er));if(b)b.disabled=false}};
-  try{const list=await rpc('ny_my_events');
-    $('#evs').innerHTML=list.length?list.map(x=>`<li><a class="ev" href="?e=${esc(x.id)}" data-nav="e=${esc(x.id)}">${av(null,56)}<span><b>${esc(x.name)}</b><small>${x.status==='drawn'?'Draw started':`${x.members} of 7 joined`}${x.is_creator?' · Creator':''}</small></span></a></li>`).join(''):'<li class="empty">No events yet. Join one with a code or create your own.</li>'}
+    try{const id=await rpc('ny_create_event',{p_name:$('#cN').value.trim(),p_budget:$('#cB').value.trim(),p_date:$('#cD').value||null});toast('Event created. Share the invite!');go('t=draw&e='+id)}catch(er){toast(errText(er));if(b)b.disabled=false}};
+  try{const list=await rpc('ny_my_events');if(tab!=='home')return;
+    $('#evs').innerHTML=list.length?list.map(x=>{const cur=ev&&ev.id===x.id,a=cur&&paper?paper.a:null;
+      return`<li><a class="ev ${cur?'cur':''}" href="?t=draw&e=${esc(x.id)}" data-nav="t=draw&e=${esc(x.id)}">${av(a,56)}<span><b>${esc(x.name)}</b><small>${x.status==='drawn'?'Draw started':`${x.members} of 7 joined`}${x.is_creator?' · Creator':''}${x.exchange_date?' · '+esc(fmtDate(x.exchange_date)):''}</small></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></a></li>`}).join('')
+      :'<li class="empty card">No events yet. Join one with a code or create your own below.</li>'}
   catch(er){$('#evs').innerHTML=`<li class="empty">${esc(errText(er))}</li>`}
 }
 
-/* ---------- event ---------- */
+/* ---------- draw tab ---------- */
 function showPit(on){$('#pit').hidden=!on}
 async function loadPaper(){paper=null;board=null;if(ev.status!=='drawn')return;
   paper=await openSealed(ev.sealed);
   if(paper){try{board=await drpc('ny_board',{p_token:paper.t})}catch{paper=null}}}
-async function openEvent(id){
-  try{ev=await rpc('ny_event',{p_event:id})}catch(er){toast(errText(er));history.replaceState(null,'',location.pathname);return renderHome()}
-  await loadPaper();renderEvent();
-  pollT=setInterval(refresh,20000);chatT=setInterval(pollChat,4000);pollChat();
-}
 async function refresh(){if(!ev||busy||document.hidden)return;
   try{const n=await rpc('ny_event',{p_event:ev.id});const changed=n.status!==ev.status||n.sealed!==ev.sealed;ev=n;
-    if(changed){msgs=[];lastMsg=0;await loadPaper();renderEvent();pollChat();return}
+    if(changed){msgs=[];lastMsg=0;await loadPaper();renderTab();pollChat();return}
     if(paper){board=await drpc('ny_board',{p_token:paper.t})}
-    renderHeroText();renderBoard();renderRecip();renderStage()}catch{}}
+    if(tab==='draw'){renderHeroText();renderBoard();renderRecip();renderStage()}else if(tab==='wish')renderRecipList()}catch{}}
 const recipientRow=()=>board&&paper?board.board.find(b=>b.alias===paper.r):null;
 function renderHeroText(){
-  document.title=ev.name;
-  const c=[];if(ev.budget)c.push('Budget: ₱'+ev.budget);const d=fmtDate(ev.date);if(d)c.push('Exchange: '+d);c.push(ev.members+' of 7 joined');if(ev.status==='drawn')c.push('Draw started');
-  hero(`<a class="back" href="./" data-nav="">← My events</a><h1>${esc(ev.name)}</h1><div class="meta">${c.map(x=>`<span class="chip">${esc(x)}</span>`).join('')}</div>`);
+  const c=[];if(ev.budget)c.push('₱'+ev.budget);const d=fmtDate(ev.date);if(d)c.push(d);c.push(ev.members+' of 7 joined');
+  hero(`<div class="meta">${c.map(x=>`<span class="chip">${esc(x)}</span>`).join('')}</div>`);
 }
-function renderEvent(){
-  showPit(true);renderHeroText();stKey='';
-  const open=ev.status==='open',me=paper?paper.a:null,info=me?DW.info[me]:null;
-  const broken=!open&&!paper;
-  $('#main').innerHTML=`<div class="grid"><div>
-    <section class="card recip" id="recCard" hidden><div class="me" id="recHead"></div><p class="sub" style="margin-top:12px">Updates whenever they change their wishlist.</p><ul class="wl" id="recList"></ul></section>
-    <section class="card chat"><h2>Group chat</h2>
-      ${paper?`<p class="sub">Everyone chats as their dwarf. You're <b>${esc(me)}</b>.</p><div class="chatlog" id="chatlog" aria-live="polite"></div>
-        <form class="chatin" id="chatf" autocomplete="off"><input id="chatT" maxlength="1000" placeholder="Message as ${esc(me)}…" aria-label="Message"><button>Send</button></form>`
-      :`<div class="lock">${lockIcon}<span>${broken?"Your paper can't be opened on this account anymore (for example, after a password reset). Ask the creator to reset the draw.":'The chat opens when the draw starts, so everyone can talk as their dwarf without giving themselves away.'}</span></div>`}
-    </section>
-  </div><div>
-    <section class="card"><div class="me">${av(me,96)}<div><small class="sub" style="margin:0">Your secret identity</small>
-      ${me?`<b>You are ${esc(me)}</b><p>${esc(info.tag)}${/[.!?]$/.test(info.tag)?'':'.'} Only you can see this. Everyone else just sees ${esc(me)}.</p>`
-        :`<b>A mystery dwarf</b><p>${broken?'Your paper could not be opened.':'You get your dwarf when the draw starts. Not even the creator will know which one is you.'}</p>`}</div></div></section>
+function renderDraw(){
+  renderHeroText();
+  const open=ev.status==='open';
+  $('#main').innerHTML=`<div class="stack">
+    <section class="card recip" id="recCard" hidden></section>
     ${open?`<section class="card"><h2>Invite people</h2><p class="sub">Send this link or code. Each person joins on their own. Up to 7 people.</p><div class="code">${esc(ev.code)}</div>
       <div class="row start"><button id="copyInv">Copy invite link</button>${navigator.share?'<button class="ghost" id="shareInv">Share</button>':''}</div></section>`:''}
-    <section class="card"><h2>My wishlist</h2>
-      ${paper?`<p class="sub">Your giver sees this under the name ${esc(me)}. Add a link if you want a specific item.</p><ul class="wl" id="myList"></ul>
-      <form class="form sep" id="wf" autocomplete="off">
-        <label>Item<input id="wT" maxlength="120" placeholder="e.g. 30 oz tumbler" required></label>
-        <label>Link (optional)<input id="wU" maxlength="500" inputmode="url" placeholder="https://shopee.ph/…"></label>
-        <label>Notes (optional)<input id="wN" maxlength="200" placeholder="color, size, anything"></label>
-        <div class="row start"><button id="wSave">Add to wishlist</button><button type="button" class="ghost" id="wCancel" hidden>Cancel</button></div>
-      </form>`:`<p class="sub" style="margin:0">Your wishlist opens when the draw starts, so it's saved under your dwarf and never under your name.</p>`}
-    </section>
     <section class="card"><h2>The dwarfs</h2><div id="board"></div></section>
     ${ev.is_creator?`<section class="card"><h2>Creator tools</h2><p class="sub">${open?'Start the draw once everyone has joined. No one can join after that.':'The draw has started. Resetting erases every pick, wishlist and chat message.'}</p>
       <form class="form" id="edf"><label>Event name<input id="eN" maxlength="60" value="${esc(ev.name)}" required></label>
@@ -239,36 +305,117 @@ function renderEvent(){
       <div class="row start sep">${open?'<button id="startBtn">Start the draw</button>':'<button class="ghost" id="resetBtn">Reset the draw</button>'}<button class="ghost danger" id="delBtn">Delete event</button></div>
       <div class="lock">${lockIcon}<span>Even as creator, you can't see who is behind each dwarf or who picked whom. The server seals each person's paper with their own key, and nothing in the database links an account to a dwarf.</span></div></section>`
       :(open?'<div class="row start"><button class="ghost danger" id="leaveBtn">Leave this event</button></div>':'')}
-  </div></div>`;
-  renderMine();renderBoard();renderRecip();renderStage();renderChat(true);bindEvent();
+  </div>`;
+  renderBoard();renderRecip();renderStage();bindEvent();
 }
 function renderBoard(){const el=$('#board');if(!el)return;
   if(!board){el.innerHTML=`<p class="sub">${ev.members} of 7 have joined. Dwarf names appear here once the draw starts.</p>
     <div class="slots">${Array.from({length:7},(_,i)=>`<span class="slot ${i<ev.members?'on':''}">${i<ev.members?'✓':''}</span>`).join('')}</div>`;return}
   const done=board.board.filter(b=>b.revealed).length;
   el.innerHTML=`<p class="sub">${done} of ${board.board.length} have drawn.</p><ul class="ppl">${board.board.map(b=>`<li>${av(b.alias,44)}<span class="nm">${esc(b.alias)}${b.alias===paper.a?' (you)':''}<small>${b.wishlist.length} on wishlist</small></span><span class="badge ${b.revealed?'ok':''}">${b.revealed?'Drawn':'Not yet'}</span></li>`).join('')}</ul>`}
-function renderMine(){const el=$('#myList');if(!el||!board)return;const w=board.wishlist||[];
-  el.innerHTML=w.length?w.map((it,i)=>wlItem(it,i,true)).join(''):'<li class="empty">Nothing here yet. Add the first thing you want below.</li>'}
 function renderRecip(){const card=$('#recCard');if(!card)return;const r=recipientRow(),show=!!r&&board.revealed&&!busy;card.hidden=!show;if(!show)return;
-  $('#recHead').innerHTML=`${av(r.alias,72)}<div><small class="sub" style="margin:0">You're giving a gift to</small><b>${esc(r.alias)}'s wishlist</b></div>`;
-  $('#recList').innerHTML=r.wishlist.length?r.wishlist.map((it,i)=>wlItem(it,i,false)).join(''):`<li class="empty">${esc(r.alias)} hasn't added anything yet. Check back later.</li>`}
+  card.innerHTML=`<div class="me">${av(r.alias,64)}<div><small class="sub" style="margin:0">You're giving a gift to</small><b>${esc(r.alias)}</b><p>${r.wishlist.length?`${r.wishlist.length} item${r.wishlist.length>1?'s':''} on their wishlist`:"Their wishlist is still empty"}</p></div></div>
+    <div class="row start"><a class="btn" href="?t=wish&e=${esc(ev.id)}" data-nav="t=wish&e=${esc(ev.id)}">See ${esc(r.alias)}'s wishlist</a></div>`}
 
-/* ---------- chat ---------- */
-function msgHtml(m){const mine=paper&&m.alias===paper.a;
-  return`<div class="msg ${mine?'mine':''}">${mine?'':av(m.alias,36)}<div class="bub"><small>${esc(mine?'You':m.alias)} · ${esc(fmtTime(m.at))}</small><span>${esc(m.body)}</span></div>${mine?av(m.alias,36):''}</div>`}
+/* ---------- chat tab ---------- */
+const EMOJI='😀 😂 🥹 😍 😘 😎 🤩 🥳 😅 😭 🤔 🙈 🙏 👍 👏 🙌 💪 ❤️ 💛 ✨ 🎉 🎊 🎆 🎇 🎁 🎄 🍾 🥂 🍰 🍜 🛍️ 💸 🤫 👀 🔥 ⭐'.split(' ');
+function renderChatTab(){
+  const me=paper?paper.a:null,broken=ev.status==='drawn'&&!paper;
+  if(!paper){$('#main').innerHTML=`<div class="stack"><section class="card center-card">${av(null,72)}<h2>Group chat</h2><div class="lock">${lockIcon}<span>${broken?"Your paper can't be opened on this account anymore (for example, after a password reset). Ask the creator to reset the draw.":'The chat opens when the draw starts, so everyone can talk as their dwarf without giving themselves away.'}</span></div></section></div>`;return}
+  $('#main').innerHTML=`<div class="chatpage">
+    <div class="chathead">${av(me,30)}<span>You're chatting as <b>${esc(me)}</b>. Nobody can see who you are.</span></div>
+    <div class="chatlog" id="chatlog" aria-live="polite"></div>
+    <div class="emo" id="emo" hidden>${EMOJI.map(e=>`<button type="button" aria-label="${e}">${e}</button>`).join('')}</div>
+    <form class="chatin" id="chatf" autocomplete="off"><button type="button" class="icobtn emobtn" id="emoBtn" aria-label="Emoji" aria-expanded="false">😊</button><input id="chatT" maxlength="1000" placeholder="Message as ${esc(me)}…" aria-label="Message" enterkeyhint="send"><button class="sendbtn" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 20 4l-6 16-3-7z"/></svg></button></form>
+  </div>`;
+  renderChat(true);
+  $('#emoBtn').onclick=()=>{const p=$('#emo'),o=p.hidden;p.hidden=!o;$('#emoBtn').setAttribute('aria-expanded',o);if(o)$('#chatlog').scrollTop=1e9};
+  $('#emo').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=$('#chatT'),s=i.selectionStart??i.value.length,t=i.selectionEnd??s;
+    i.value=i.value.slice(0,s)+b.textContent+i.value.slice(t);const c=s+b.textContent.length;i.focus();i.setSelectionRange(c,c)};
+  $('#chatf').onsubmit=async e=>{e.preventDefault();const inp=$('#chatT'),body=inp.value.trim();if(!body)return;inp.value='';$('#emo').hidden=true;
+    try{const m=await drpc('ny_send_message',{p_token:paper.t,p_body:body});if(m.id>lastMsg){msgs.push(m);lastMsg=m.id;renderChat(false,[m]);$('#chatlog').scrollTop=1e9}updateBadge()}
+    catch(er){inp.value=body;toast(errText(er))}inp.focus()};
+}
+function msgHtml(m,prev){const mine=paper&&m.alias===paper.a,same=prev&&prev.alias===m.alias&&new Date(m.at)-new Date(prev.at)<5*60e3;
+  return`<div class="msg ${mine?'mine':''} ${same?'cont':''}">${mine?'':`<span class="avs">${same?'':av(m.alias,34)}</span>`}<div class="bub">${same?'':`<small>${esc(mine?'You':m.alias)} · ${esc(fmtTime(m.at))}</small>`}<span>${esc(m.body)}</span></div></div>`}
 function renderChat(full,added){const log=$('#chatlog');if(!log)return;
   const near=log.scrollHeight-log.scrollTop-log.clientHeight<80;
-  if(full)log.innerHTML=msgs.length?msgs.map(msgHtml).join(''):'<p class="empty center">No messages yet. Say hi as your dwarf!</p>';
-  else if(added&&added.length){const e=log.querySelector('.empty');if(e)e.remove();log.insertAdjacentHTML('beforeend',added.map(msgHtml).join(''))}
+  if(full)log.innerHTML=msgs.length?msgs.map((m,i)=>msgHtml(m,msgs[i-1])).join(''):'<p class="empty center">No messages yet. Say hi as your dwarf! 👋</p>';
+  else if(added&&added.length){const e=log.querySelector('.empty');if(e)e.remove();const start=msgs.length-added.length;log.insertAdjacentHTML('beforeend',added.map((m,i)=>msgHtml(m,msgs[start+i-1])).join(''))}
   if(full||near)log.scrollTop=log.scrollHeight}
 async function pollChat(){if(!paper||document.hidden)return;
   try{const list=await drpc('ny_messages',{p_token:paper.t,p_after:lastMsg});const fresh=list.filter(m=>m.id>lastMsg);if(!fresh.length)return;
-    msgs.push(...fresh);lastMsg=fresh[fresh.length-1].id;renderChat(false,fresh)}catch{}}
+    msgs.push(...fresh);lastMsg=fresh[fresh.length-1].id;if(tab==='chat')renderChat(false,fresh);updateBadge()}catch{}}
+function updateBadge(){const b=$('#chatBadge');let n=0;
+  if(paper&&ev){const k='ny-seen-'+ev.id;if(tab==='chat'&&!document.hidden&&lastMsg)LS.set(k,String(lastMsg));
+    const seen=+(LS.get(k)||0);n=msgs.filter(m=>m.id>seen&&m.alias!==paper.a).length}
+  b.textContent=n>9?'9+':String(n);b.hidden=!n}
+
+/* ---------- wishlist tab ---------- */
+function renderWish(){
+  const me=paper?paper.a:null,r=recipientRow();
+  $('#main').innerHTML=`<div class="stack">
+    ${paper?(board.revealed&&r?`<section class="card recip"><div class="me">${av(r.alias,56)}<div><small class="sub" style="margin:0">Your pick</small><b>${esc(r.alias)}'s wishlist</b></div></div><p class="sub" style="margin-top:12px">Updates whenever they change it.</p><ul class="wl" id="recList"></ul></section>`
+      :`<section class="card"><h2>Who are you shopping for?</h2><p class="sub">Draw your paper first. Then their wishlist shows up here.</p><div class="row start"><a class="btn gold" href="?t=draw&e=${esc(ev.id)}" data-nav="t=draw&e=${esc(ev.id)}">Go draw</a></div></section>`):''}
+    <section class="card"><h2>My wishlist</h2>
+      ${paper?`<p class="sub">Your giver sees this under the name ${esc(me)}. Add a link if you want a specific item.</p><ul class="wl" id="myList"></ul>
+      <form class="form sep" id="wf" autocomplete="off">
+        <label>Item<input id="wT" maxlength="120" placeholder="e.g. 30 oz tumbler" required></label>
+        <label>Link (optional)<input id="wU" maxlength="500" inputmode="url" placeholder="https://shopee.ph/…"></label>
+        <label>Notes (optional)<input id="wN" maxlength="200" placeholder="color, size, anything"></label>
+        <div class="row start"><button id="wSave">Add to wishlist</button><button type="button" class="ghost" id="wCancel" hidden>Cancel</button></div>
+      </form>`:`<div class="lock">${lockIcon}<span>${ev.status==='drawn'?"Your paper can't be opened on this account anymore. Ask the creator to reset the draw.":"Your wishlist opens when the draw starts, so it's saved under your dwarf and never under your name."}</span></div>`}
+    </section></div>`;
+  renderRecipList();renderMine();bindWish();
+}
+function renderRecipList(){const el=$('#recList'),r=recipientRow();if(!el||!r)return;
+  el.innerHTML=r.wishlist.length?r.wishlist.map((it,i)=>wlItem(it,i,false)).join(''):`<li class="empty">${esc(r.alias)} hasn't added anything yet. Check back later.</li>`}
+function renderMine(){const el=$('#myList');if(!el||!board)return;const w=board.wishlist||[];
+  el.innerHTML=w.length?w.map((it,i)=>wlItem(it,i,true)).join(''):'<li class="empty">Nothing here yet. Add the first thing you want below.</li>'}
+function bindWish(){const wf=$('#wf');if(!wf)return;editIdx=-1;
+  const resetForm=()=>{editIdx=-1;wf.reset();$('#wSave').textContent='Add to wishlist';$('#wCancel').hidden=true};
+  const save=async list=>{try{board.wishlist=await drpc('ny_set_wishlist',{p_token:paper.t,p_items:list});renderMine();return true}catch(er){toast(errText(er));return false}};
+  wf.onsubmit=async e=>{e.preventDefault();const t=$('#wT').value.trim();if(!t)return;const raw=$('#wU').value.trim(),u=fixUrl(raw);
+    if(raw&&!u){toast("That link doesn't look right. Please check it.");return}
+    const list=(board.wishlist||[]).map(x=>({...x})),it={t,u,n:$('#wN').value.trim()},wasEdit=editIdx>=0&&editIdx<list.length;
+    if(wasEdit)list[editIdx]=it;else{if(list.length>=25){toast('Up to 25 items only.');return}list.push(it)}
+    $('#wSave').disabled=true;if(await save(list)){toast(wasEdit?'Item updated.':'Added to your wishlist.');resetForm()}$('#wSave').disabled=false};
+  $('#wCancel').onclick=resetForm;
+  $('#myList').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const list=(board.wishlist||[]).map(x=>({...x}));
+    if(b.dataset.e!=null){const i=+b.dataset.e,it=list[i];if(!it)return;editIdx=i;$('#wT').value=it.t||'';$('#wU').value=it.u||'';$('#wN').value=it.n||'';$('#wSave').textContent='Save changes';$('#wCancel').hidden=false;$('#wT').focus()}
+    if(b.dataset.d!=null){const i=+b.dataset.d;if(!list[i])return;if(!await ask(`Delete "${list[i].t}" from your wishlist?`,'Delete'))return;list.splice(i,1);if(await save(list)){toast('Deleted.');if(editIdx===i)resetForm();else if(editIdx>i)editIdx--}}};
+}
+
+/* ---------- profile tab ---------- */
+function renderMe(){
+  const me=paper?paper.a:null,info=me?DW.info[me]:null;
+  const app=NATIVE?'':deferred?'<button id="instBtn">Install the app</button>'
+    :/android/i.test(navigator.userAgent)&&!standalone&&C.apk?`<a class="btn" href="${esc(C.apk)}">Download the Android app</a>`
+    :isIOS&&!standalone?'<p class="sub" style="margin:0">On iPhone or iPad, tap Share in Safari, then "Add to Home Screen".</p>':'';
+  $('#main').innerHTML=`<div class="stack">
+    <section class="card profile">${av(me,112)}
+      <div><small class="sub" style="margin:0">${ev?esc(ev.name):'No event open'}</small>
+      ${me?`<h1>You are ${esc(me)}</h1><p>${esc(info.tag)}${/[.!?]$/.test(info.tag)?'':'.'}</p><p class="tiny">${lockIcon}<span>Only you can see this. Everyone else just sees ${esc(me)}.</span></p>`
+        :`<h1>Mystery dwarf</h1><p>${ev?(ev.status==='drawn'?'Your paper could not be opened on this account.':'You get your dwarf when the draw starts. Not even the creator will know which one is you.'):'Open or join an event to get your dwarf.'}</p>`}</div></section>
+    <section class="card"><h2>Settings</h2>
+      <div class="setrow"><span><b>Sound effects</b><small>Drum roll, music and chimes when you draw</small></span><button type="button" class="switch" role="switch" id="sndSw" aria-checked="${SFX.on()}" aria-label="Sound effects"><i></i></button></div>
+      <div class="setrow col"><span><b>App updates</b></span><div id="updInfo"></div><div class="row start" style="margin-top:6px"><button class="ghost" id="updChk">Check for updates</button></div></div>
+      ${app?`<div class="setrow col"><span><b>Get the app</b></span><div class="row start" style="margin-top:6px">${app}</div></div>`:''}
+    </section>
+    <section class="card"><h2>Account</h2><p class="sub">Signed in as <b>${esc(session.user.email)}</b></p><button class="ghost danger" id="outBtn">Sign out</button></section>
+    <section class="card"><h2>Secret by design</h2><p class="sub" style="margin:0">Your paper is locked with a key only your password can open. The database stores dwarfs, wishlists and chat with no link to any account, so not even the event creator can tell who is who.</p></section>
+  </div>`;
+  paintUpd();
+  $('#sndSw').onclick=toggleSound;
+  $('#updChk').onclick=async e=>{e.target.disabled=true;e.target.textContent='Checking…';await checkUpdates(true);const b=$('#updChk');if(b){b.disabled=false;b.textContent='Check for updates'}};
+  const ib=$('#instBtn');if(ib)ib.onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;renderMe()};
+  $('#outBtn').onclick=async()=>{if(!await ask('Sign out on this device?','Sign out'))return;if(session)await idbSet(session.user.id,null);priv=null;LS.set('ny-ev',null);await sb.auth.signOut();toast('Signed out.')};
+}
 
 /* ---------- stage ---------- */
 function setSlip(mode){const s=$('#slip');s.classList.add('nt');s.hidden=mode==='hide';s.classList.toggle('ft',mode==='folded');s.classList.toggle('fb',mode==='folded');void s.offsetWidth;s.classList.remove('nt')}
 function setWho(a){$('#who').textContent=a;$('#whoAv').innerHTML=av(a,48)}
-function renderStage(){if(busy||!ev)return;
+function renderStage(){if(busy||!ev||tab!=='draw')return;
   const st=ev.status==='open'?'open':!paper?'broken':board.revealed?'revealed':'ready',key=st+'|'+ev.members;if(key===stKey)return;stKey=key;
   const bw=$('#bowlWrap');bw.classList.remove('go');bw.onclick=null;
   if(st!=='revealed'){setSlip('hide');bw.classList.remove('dim')}
@@ -278,21 +425,22 @@ function renderStage(){if(busy||!ev)return;
   else if(st==='ready'){stage(`<h2>Your turn to draw!</h2><p>You are ${esc(paper.a)}. Press the button or tap the bowl to pick a paper.</p><div class="row"><button class="gold" id="drawBtn">Draw a paper</button></div>`);
     $('#drawBtn').onclick=draw;bw.classList.add('go');bw.onclick=draw}
   else{setWho(paper.r);setSlip('open');bw.classList.add('dim');
-    stage('<h2>Keep it a secret!</h2><p>Their wishlist is below. Only you can see your pick.</p><div class="row"><button class="ghost" id="replayBtn">Watch the draw again</button></div>');
+    stage('<h2>Keep it a secret!</h2><p>Only you can see your pick.</p><div class="row"><button class="ghost" id="replayBtn">Watch the draw again</button></div>');
     $('#replayBtn').onclick=replay}}
-async function draw(){if(busy||!paper)return;busy=true;const b=$('#drawBtn');if(b)b.disabled=true;$('#bowlWrap').onclick=null;
-  try{await drpc('ny_reveal',{p_token:paper.t});board.revealed=true;setWho(paper.r);stage('<h2>Drawing…</h2>');$('#recCard').hidden=true;await animate()}
+async function draw(){if(busy||!paper)return;SFX.unlock();busy=true;const b=$('#drawBtn');if(b)b.disabled=true;$('#bowlWrap').onclick=null;
+  try{await drpc('ny_reveal',{p_token:paper.t});board.revealed=true;setWho(paper.r);stage('<h2>Drawing…</h2>');const rc=$('#recCard');if(rc)rc.hidden=true;await animate()}
   catch(er){toast(errText(er))}finally{busy=false;stKey='';renderStage();renderRecip();refresh()}}
-async function replay(){if(busy)return;busy=true;$('#recCard').hidden=true;stage('<h2>Drawing…</h2>');try{await animate()}finally{busy=false;stKey='';renderStage();renderRecip()}}
+async function replay(){if(busy)return;SFX.unlock();busy=true;const rc=$('#recCard');if(rc)rc.hidden=true;stage('<h2>Drawing…</h2>');try{await animate()}finally{busy=false;stKey='';renderStage();renderRecip()}}
 async function animate(){const bw=$('#bowlWrap'),s=$('#slip');bw.classList.remove('dim','go');setSlip('folded');
   $('#pit').scrollIntoView({behavior:RM?'auto':'smooth',block:'center'});
-  if(RM){setSlip('open');bw.classList.add('dim');return}
+  if(RM){setSlip('open');bw.classList.add('dim');SFX.chime();return}
+  SFX.music(4.9);SFX.roll(1.4);SFX.rustle(1.4);
   s.style.opacity=0;bw.classList.add('mix');
   await bw.animate([{transform:'rotate(0)'},{transform:'rotate(-5deg)'},{transform:'rotate(5deg)'},{transform:'rotate(-4deg)'},{transform:'rotate(4deg)'},{transform:'rotate(-2deg)'},{transform:'rotate(0)'}],{duration:1400,easing:'ease-in-out'}).finished;
-  bw.classList.remove('mix');s.style.opacity='';
+  bw.classList.remove('mix');s.style.opacity='';SFX.whoosh(1.2);
   await s.animate([{transform:'translateY(150px) scale(.28) rotate(-14deg)',opacity:0},{transform:'translateY(110px) scale(.3) rotate(-10deg)',opacity:1,offset:.15},{transform:'translateY(-120px) scale(.45) rotate(9deg)',offset:.55},{transform:'translateY(0) scale(1) rotate(0)'}],{duration:1500,easing:'cubic-bezier(.3,.7,.2,1)'}).finished;
   bw.classList.add('dim');await wait(300);
-  s.classList.remove('ft');await wait(750);s.classList.remove('fb');await wait(650);confetti()}
+  SFX.rustle(.22,1.6);s.classList.remove('ft');await wait(750);SFX.rustle(.22,1.6);s.classList.remove('fb');await wait(650);SFX.chime();SFX.pops(6);confetti()}
 function confetti(){const p=$('#pit'),c=['#f2d48a','#fff6dc','#ff6f91','#8fd3ff','#c9a24a'];
   for(let i=0;i<40;i++){const e=document.createElement('span');e.className='cf';e.style.background=c[i%c.length];p.appendChild(e);
     const x=(Math.random()*2-1)*340,y=-80-Math.random()*160;
@@ -303,37 +451,21 @@ async function invokeDraw(){const {data,error}=await sb.functions.invoke('start-
   if(error){let m=error.message;try{const j=await error.context.json();if(j&&j.error)m=j.error}catch{}throw new Error(m)}
   if(data&&data.error)throw new Error(data.error)}
 function bindEvent(){
-  const cf=$('#chatf');if(cf)cf.onsubmit=async e=>{e.preventDefault();const inp=$('#chatT'),body=inp.value.trim();if(!body)return;inp.value='';
-    try{const m=await drpc('ny_send_message',{p_token:paper.t,p_body:body});if(m.id>lastMsg){msgs.push(m);lastMsg=m.id;renderChat(false,[m]);$('#chatlog').scrollTop=1e9}}
-    catch(er){inp.value=body;toast(errText(er))}inp.focus()};
-  const wf=$('#wf');if(wf){
-    const resetForm=()=>{editIdx=-1;wf.reset();$('#wSave').textContent='Add to wishlist';$('#wCancel').hidden=true};
-    const save=async list=>{try{board.wishlist=await drpc('ny_set_wishlist',{p_token:paper.t,p_items:list});renderMine();return true}catch(er){toast(errText(er));return false}};
-    wf.onsubmit=async e=>{e.preventDefault();const t=$('#wT').value.trim();if(!t)return;const raw=$('#wU').value.trim(),u=fixUrl(raw);
-      if(raw&&!u){toast("That link doesn't look right. Please check it.");return}
-      const list=(board.wishlist||[]).map(x=>({...x})),it={t,u,n:$('#wN').value.trim()},wasEdit=editIdx>=0&&editIdx<list.length;
-      if(wasEdit)list[editIdx]=it;else{if(list.length>=25){toast('Up to 25 items only.');return}list.push(it)}
-      $('#wSave').disabled=true;if(await save(list)){toast(wasEdit?'Item updated.':'Added to your wishlist.');resetForm()}$('#wSave').disabled=false};
-    $('#wCancel').onclick=resetForm;
-    $('#myList').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const list=(board.wishlist||[]).map(x=>({...x}));
-      if(b.dataset.e!=null){const i=+b.dataset.e,it=list[i];if(!it)return;editIdx=i;$('#wT').value=it.t||'';$('#wU').value=it.u||'';$('#wN').value=it.n||'';$('#wSave').textContent='Save changes';$('#wCancel').hidden=false;$('#wT').focus()}
-      if(b.dataset.d!=null){const i=+b.dataset.d;if(!list[i])return;if(!await ask(`Delete "${list[i].t}" from your wishlist?`,'Delete'))return;list.splice(i,1);if(await save(list)){toast('Deleted.');if(editIdx===i)resetForm();else if(editIdx>i)editIdx--}}};
-  }
   const ci=$('#copyInv');if(ci)ci.onclick=async()=>{try{await navigator.clipboard.writeText(inviteUrl(ev.code));toast('Invite link copied.')}catch{toast('Copy failed. The code is '+ev.code)}};
   const si=$('#shareInv');if(si)si.onclick=()=>navigator.share({title:ev.name,text:`Join our gift exchange "${ev.name}". Code: ${ev.code}`,url:inviteUrl(ev.code)}).catch(()=>{});
   const ed=$('#edf');if(ed)ed.onsubmit=async e=>{e.preventDefault();try{await rpc('ny_update_event',{p_event:ev.id,p_name:$('#eN').value.trim(),p_budget:$('#eB').value.trim(),p_date:$('#eD').value||null});
-    ev.name=$('#eN').value.trim();ev.budget=$('#eB').value.trim();ev.date=$('#eD').value||null;renderHeroText();toast('Details saved.')}catch(er){toast(errText(er))}};
+    ev.name=$('#eN').value.trim();ev.budget=$('#eB').value.trim();ev.date=$('#eD').value||null;renderHeroText();$('#abText').textContent=ev.name;toast('Details saved.')}catch(er){toast(errText(er))}};
   const st=$('#startBtn');if(st)st.onclick=async()=>{if(ev.members<3){toast('You need at least 3 people.');return}
     if(!await ask(`Start the draw for ${ev.members} people? Everyone gets a secret dwarf, and no one can join after this.`,'Start'))return;
     st.disabled=true;try{await invokeDraw();toast('The draw has started!');reopen()}catch(er){toast(errText(er));st.disabled=false}};
   const rb=$('#resetBtn');if(rb)rb.onclick=async()=>{if(!await ask("Reset the draw? Every pick, wishlist and chat message will be erased, and everyone gets a new dwarf next time.",'Reset'))return;
     try{await rpc('ny_reset_draw',{p_event:ev.id});toast('Reset. Joining is open again.');reopen()}catch(er){toast(errText(er))}};
   const db_=$('#delBtn');if(db_)db_.onclick=async()=>{if(!await ask(`Delete "${ev.name}" for everyone? This can't be undone.`,'Delete'))return;
-    try{await rpc('ny_delete_event',{p_event:ev.id});toast('Event deleted.');go('')}catch(er){toast(errText(er))}};
+    try{await rpc('ny_delete_event',{p_event:ev.id});toast('Event deleted.');LS.set('ny-ev',null);closeEvent();go('')}catch(er){toast(errText(er))}};
   const lb=$('#leaveBtn');if(lb)lb.onclick=async()=>{if(!await ask('Leave this event?','Leave'))return;
-    try{await rpc('ny_leave_event',{p_event:ev.id});toast('You left the event.');go('')}catch(er){toast(errText(er))}};
+    try{await rpc('ny_leave_event',{p_event:ev.id});toast('You left the event.');LS.set('ny-ev',null);closeEvent();go('')}catch(er){toast(errText(er))}};
 }
-function reopen(){const id=ev.id;stopTimers();msgs=[];lastMsg=0;openEvent(id)}
+async function reopen(){const id=ev.id;await loadEvent(id,true);renderTab()}
 
 route();
 })();

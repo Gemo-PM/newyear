@@ -17,15 +17,17 @@
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
+<header class="appbar" id="appbar" hidden>
+  <div class="ab-in">
+    <button type="button" class="abtitle" id="abTitle"><span id="abText">New Year Draw</span><svg id="abCaret" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="m6 9 6 6 6-6"/></svg></button>
+    <span class="sp"></span>
+    <button type="button" class="icobtn" id="sndBtn" aria-label="Sound effects"></button>
+  </div>
+</header>
+<div class="upd" id="updBar" hidden><span id="updText"></span><a class="btn sm" id="updGo" href="#">Update</a><button type="button" class="icobtn" id="updX" aria-label="Dismiss">✕</button></div>
 <header class="hero" id="hero">
   <canvas id="fw" aria-hidden="true"></canvas>
   <div class="wrap">
-    <nav class="nav">
-      <a href="./" class="brand" id="brand">New Year Draw</a>
-      <span class="sp"></span>
-      <button class="ghost sm" id="installBtn" hidden>Install app</button>
-      <button class="ghost sm" id="outBtn" hidden>Sign out</button>
-    </nav>
     <div id="heroBody"></div>
     <div class="pit" id="pit" hidden>
       <div id="bowlWrap" role="img" aria-label="Glass fishbowl full of folded papers">
@@ -61,12 +63,21 @@
   </div>
 </header>
 <main class="band" id="main"><p class="empty">Loading…</p></main>
-<footer class="foot">Everyone plays as a dwarf. Nobody, not even the event creator, can see who is behind an alias or who picked whom.</footer>
+<nav class="tabbar" id="tabbar" hidden aria-label="Main">
+  <div class="tb-in">
+    <button type="button" data-tab="home"><svg viewBox="0 0 24 24"><path d="M3.5 10.5 12 3.5l8.5 7V20a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1z"/></svg><span>Home</span></button>
+    <button type="button" data-tab="draw"><svg viewBox="0 0 24 24"><path d="M6.5 5h11"/><path d="M8 5.5C3.5 9 4 18.5 12 20.5c8-2 8.5-11.5 4-15"/><path d="m9.5 13 3-2 2.5 3.5-3 2z"/></svg><span>Draw</span></button>
+    <button type="button" data-tab="chat"><svg viewBox="0 0 24 24"><path d="M4 5.5h16v11H10l-5 4v-4H4z"/></svg><span>Chat</span><b class="tbadge" id="chatBadge" hidden></b></button>
+    <button type="button" data-tab="wish"><svg viewBox="0 0 24 24"><rect x="3.5" y="8" width="17" height="4.5" rx="1"/><path d="M5.5 12.5V20h13v-7.5M12 8v12M12 8C10.5 4 6.5 4 7 6.5S12 8 12 8s4.5-.5 5-1.5S13.5 4 12 8"/></svg><span>Wishlist</span></button>
+    <button type="button" data-tab="me"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1-4 4-6 7.5-6s6.5 2 7.5 6"/></svg><span>Profile</span></button>
+  </div>
+</nav>
 
 <div class="ov" id="ov" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="ovMsg"><p id="ovMsg"></p><div class="row end"><button class="ghost" id="ovNo">Never mind</button><button id="ovYes">OK</button></div></div></div>
 <div id="toast" role="status" aria-live="polite"></div>
 
 <script src="config.js"></script>
+<script src="version.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="dwarfs.js"></script>
 <script src="app.js"></script>

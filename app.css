@@ -3,7 +3,7 @@
    PICTURE: animated fishbowl under fireworks; each person's dwarf avatar as their badge.
    COLOUR and TYPE: midnight blue, champagne gold, coral spark; Unbounded titles, Caveat on the slip, Plus Jakarta Sans body.
    LAYOUT: midnight hero (nav, title, bowl, action), then cards in two columns; stacks on phones. */
-:root{color-scheme:light dark;--bg:light-dark(#faf8f3,#0b0e1f);--ink:light-dark(#141936,#eef0fa);--mut:light-dark(#5d6280,#a6abc8);--card:light-dark(#fff,#151a33);--line:light-dark(#e8e4d8,#272d4d);--gold:#f2d48a;--coral:#ff6f91;--paper:#fffdf6;--acc:light-dark(#1b2558,#f2d48a);--acci:light-dark(#fff,#1a1400);--link:light-dark(#c2185b,#ff8fab)}
+:root{--abh:calc(56px + env(safe-area-inset-top));--tbh:calc(64px + env(safe-area-inset-bottom));color-scheme:light dark;--bg:light-dark(#faf8f3,#0b0e1f);--ink:light-dark(#141936,#eef0fa);--mut:light-dark(#5d6280,#a6abc8);--card:light-dark(#fff,#151a33);--line:light-dark(#e8e4d8,#272d4d);--gold:#f2d48a;--coral:#ff6f91;--paper:#fffdf6;--acc:light-dark(#1b2558,#f2d48a);--acci:light-dark(#fff,#1a1400);--link:light-dark(#c2185b,#ff8fab)}
 *{box-sizing:border-box;min-width:0}
 html{-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
@@ -13,9 +13,7 @@ a{color:var(--link)}
 .wrap{max-width:1240px;margin:0 auto;position:relative}
 .hero{background:radial-gradient(ellipse 65% 70% at 50% 68%,#26346e 0%,#141c42 45%,#080b1d 100%);color:#fff;padding:max(env(safe-area-inset-top),12px) max(5vw,16px) 28px;position:relative;overflow:hidden}
 #fw{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
-.nav{display:flex;align-items:center;gap:10px;min-height:52px}
-.nav .sp{flex:1}
-.brand{font:800 15px Unbounded,sans-serif;color:var(--gold);text-decoration:none;letter-spacing:.01em}
+.brand{font:800 15px Unbounded,sans-serif;color:var(--gold);letter-spacing:.01em;padding-top:14px}
 .hero h1{font-size:clamp(28px,5vw,48px);margin-top:14px;background:linear-gradient(180deg,#fff6dc,#f2d48a 60%,#c9a24a);-webkit-background-clip:text;background-clip:text;color:transparent}
 .hero .lead{color:rgba(235,238,255,.85);max-width:56ch;margin:10px 0 0}
 .back{color:var(--gold);text-decoration:none;font-weight:600;font-size:14px}
@@ -149,3 +147,81 @@ input{font:16px "Plus Jakarta Sans",sans-serif;min-height:44px;padding:8px 12px;
 .msg.mine .bub small{color:#f2d48a;text-align:right}
 .chatin{display:flex;gap:8px;margin-top:10px}
 .chatin input{flex:1}
+
+/* ---------- app shell: top bar + bottom tabs ---------- */
+body.app{padding-bottom:var(--tbh)}
+.appbar{position:sticky;top:0;z-index:15;background:#0e1430;color:#fff;padding-top:env(safe-area-inset-top);box-shadow:0 1px 0 rgba(242,212,138,.18)}
+.ab-in{max-width:760px;margin:0 auto;height:56px;display:flex;align-items:center;gap:8px;padding:0 10px 0 16px}
+.ab-in .sp{flex:1}
+.abtitle{background:none;color:#fff;font:700 17px/1.2 "Plus Jakarta Sans",sans-serif;padding:0;min-height:44px;display:flex;align-items:center;gap:6px;max-width:75%}
+.abtitle span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.abtitle svg{flex:none;color:var(--gold)}
+.abtitle.brandy{font:800 16px Unbounded,sans-serif;color:var(--gold)}
+.icobtn{background:none;color:inherit;min-height:44px;min-width:44px;padding:0;display:grid;place-items:center;border-radius:50%}
+.appbar .icobtn{color:var(--gold)}
+.icobtn:active{background:rgba(255,255,255,.1)}
+.upd{position:sticky;top:var(--abh);z-index:14;display:flex;align-items:center;gap:10px;background:var(--gold);color:#2a1d00;padding:6px 8px 6px 16px;font-weight:600;font-size:14px}
+.upd span{flex:1}
+.upd .btn{background:#1b2558;color:#fff}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:15;background:color-mix(in srgb,var(--card) 94%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+.tb-in{max-width:760px;margin:0 auto;display:grid;grid-template-columns:repeat(5,1fr);height:64px}
+.tabbar button{background:none;color:var(--mut);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:600 11.5px "Plus Jakarta Sans",sans-serif;border-radius:0;padding:0;min-height:64px;position:relative}
+.tabbar svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;transition:transform .2s}
+.tabbar button[aria-current]{color:var(--acc)}
+.tabbar button[aria-current] svg{stroke-width:2.3;transform:translateY(-1px)}
+.tabbar button[aria-current]::before{content:"";position:absolute;top:0;left:28%;right:28%;height:3px;border-radius:0 0 3px 3px;background:var(--acc)}
+.tabbar button:active svg{transform:scale(.88)}
+.tbadge{position:absolute;top:8px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--coral);color:#fff;font:700 11px/18px "Plus Jakarta Sans",sans-serif;text-align:center}
+body.app #toast{bottom:calc(var(--tbh) + 12px)}
+body.app .hero{padding-top:6px;padding-bottom:22px}
+body.app .hero .meta{justify-content:center;margin-top:4px}
+.stack{max-width:760px;margin:0 auto}
+body.app .band{padding:18px 14px 24px}
+.pagehead{padding:4px 4px 14px}
+.pagehead h1{font-size:clamp(24px,6vw,30px)}
+.pagehead .sub{margin:6px 0 0}
+.evs{grid-template-columns:minmax(0,1fr)!important;gap:10px!important;margin-bottom:18px}
+.ev.cur{border-color:var(--gold);box-shadow:0 0 0 3px color-mix(in srgb,var(--gold) 22%,transparent)}
+.ev>span{flex:1}
+.chev{flex:none;color:var(--mut)}
+.center-card{text-align:center}
+.center-card .dw{width:72px;height:72px;margin:0 auto 10px;display:block}
+.center-card .row{justify-content:center}
+.center-card .lock{text-align:left}
+/* chat page */
+body.app .band.tab-chat{padding:0}
+.chatpage{display:flex;flex-direction:column;height:calc(100dvh - var(--abh) - var(--tbh));max-width:760px;margin:0 auto}
+.chathead{display:flex;align-items:center;gap:10px;padding:10px 14px;font-size:13.5px;color:var(--mut);border-bottom:1px solid var(--line)}
+.chathead .dw{flex:none;width:30px;height:30px}
+.chatpage .chatlog{flex:1;height:auto;border:0;border-radius:0;background:transparent;padding:14px;gap:4px}
+.msg{margin-top:8px}.msg.cont{margin-top:0}
+.msg .avs{flex:none;width:34px}
+.msg .avs .dw{width:34px;height:34px}
+.msg.cont .bub{border-top-left-radius:6px}
+.msg.mine.cont .bub{border-top-right-radius:6px;border-top-left-radius:16px}
+.emo{display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:2px;padding:8px 10px;border-top:1px solid var(--line);max-height:168px;overflow-y:auto;background:var(--card)}
+.emo button{background:none;font-size:24px;min-height:44px;padding:0;border-radius:10px}
+.emo button:active{background:color-mix(in srgb,var(--gold) 25%,transparent)}
+.chatpage .chatin{margin:0;padding:8px 10px;border-top:1px solid var(--line);background:var(--card);align-items:center}
+.chatpage .chatin input{border-radius:22px;padding:8px 16px}
+.emobtn{font-size:24px;flex:none}
+.sendbtn{flex:none;width:44px;padding:0;border-radius:50%;display:grid;place-items:center}
+/* profile */
+.profile{display:flex;gap:18px;align-items:center}
+.profile>.dw{flex:none;width:112px;height:112px}
+.profile h1{font-size:clamp(22px,6vw,28px);margin:4px 0 6px}
+.profile p{margin:0;color:var(--mut);font-size:14px}
+.tiny{display:flex;gap:6px;align-items:center;margin-top:8px!important;font-size:13px!important}
+.tiny svg{flex:none;width:14px;height:14px}
+.setrow{display:flex;align-items:center;gap:14px;padding:14px 0;border-top:1px solid var(--line)}
+.setrow:first-of-type{border-top:0}
+.setrow.col{flex-direction:column;align-items:stretch;gap:4px}
+.setrow>span{flex:1;display:grid}
+.setrow small{color:var(--mut);font-size:13px}
+#updInfo{display:grid;gap:4px}
+.switch{flex:none;width:52px;height:32px;min-height:32px;padding:0;border-radius:16px;background:color-mix(in srgb,var(--mut) 40%,transparent);position:relative;transition:background .2s}
+.switch i{position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.3);transition:transform .2s}
+.switch[aria-checked="true"]{background:var(--acc)}
+.switch[aria-checked="true"] i{transform:translateX(20px)}
+@media(max-width:480px){.profile{flex-direction:column;text-align:center}.tiny{justify-content:center}}
+.setrow b{font-weight:700}
