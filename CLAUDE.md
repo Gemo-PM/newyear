@@ -33,7 +33,12 @@ auth settings (Site URL, email confirmation) without asking — they affect the 
   Edge Function `notify` (verify JWT off; `kind:'key'` gives the public key, `kind:'chat'` takes a dwarf token + message id and
   notifies every member, so the sender is never identified; their own open app hides it in `sw.js`). `start-draw` also notifies.
   `push.js` (Web Crypto VAPID + aes128gcm, no npm) is copied into each function folder; keep the copies identical.
-- Android app has no push yet (would need Firebase Cloud Messaging).
+- Android app push: Firebase Cloud Messaging (Firebase project `new-year-draw`). `mobile/google-services.json` is committed
+  (not a secret); `config.js` `fcm: true` turns the switch on in the app. `supabase/push_fcm.sql` (migration
+  `newyear_draw_push_fcm`): `exchange.push_fcm` tokens per account. `sendFcm` in push.js signs in with the service
+  account from the Edge Function secret `FCM_SERVICE_ACCOUNT` (set by the user in the dashboard; never in chat or the repo).
+  prepare-www.mjs injects the Capacitor core + push plugin scripts into `www/index.html` (app build only).
+- android.yml also builds on `claude/**` branches as a test, but only `main` publishes a release.
 
 ## Still for the user (dashboard)
 - Redirect URLs: `https://gemo-pm.github.io/newyear/**` (done) and `https://newyear-draw.jmsmemoracion.workers.dev/**` (keep the existing Site URL).
