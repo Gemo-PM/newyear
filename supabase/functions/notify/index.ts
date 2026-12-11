@@ -3,7 +3,7 @@
 //   {kind:'chat', token, id}   -> tells every member of the dwarf's event that a new message arrived
 // Called without a sign-in, like the other dwarf actions, so it never learns who the sender is.
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
-import { sendPush, makeVapidKeys } from './push.js';
+import { sendPush, sendFcm, makeVapidKeys } from './push.js';
 
 const SUBJECT = 'https://newyear-draw.jmsmemoracion.workers.dev';
 const cors = {
@@ -13,6 +13,7 @@ const cors = {
 };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+const SA = (() => { try { return JSON.parse(Deno.env.get('FCM_SERVICE_ACCOUNT') || 'null'); } catch { return null; } })();
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
@@ -36,13 +37,14 @@ Deno.serve(async (req) => {
     if (body.kind === 'chat') {
       if (typeof body.token !== 'string' || !Number.isInteger(body.id)) return json({ error: 'Bad request' }, 400);
       const { data: n } = await admin.rpc('ny_internal_chat_notice', { p_token: body.token, p_msg: body.id });
-      if (!n || !n.subs.length) return json({ sent: 0 });
-      const gone = await sendPush(n.subs, {
-        title: `💬 ${n.name}`, body: `${n.alias}: ${n.body}`,
-        url: `?t=chat&e=${n.event_id}`, tag: `chat-${n.event_id}`,
-      }, await vapidKeys(), SUBJECT);
-      if (gone.length) await admin.rpc('ny_internal_push_drop', { p_endpoints: gone });
-      return json({ sent: n.subs.length - gone.length });
+      if (!n || (!n.subs.length && !n.fcm?.length)) return json({ sent: 0 });
+      const msg = { title: `💬 ${n.name}`, body: `${n.alias}: ${n.body}`, url: `?t=chat&e=${n.event_id}`, tag: `chat-${n.event_id}` };
+      const [web, app] = await Promise.allSettled([
+        n.subs.length ? sendPush(n.subs, msg, await vapidKeys(), SUBJECT) : [],
+        sendFcm(n.fcm || [], msg, SA)]);
+      if (web.status === 'fulfilled' && web.value.length) await admin.rpc('ny_internal_push_drop', { p_endpoints: web.value });
+      if (app.status === 'fulfilled' && app.value.length) await admin.rpc('ny_internal_push_fcm_drop', { p_tokens: app.value });
+      return json({ ok: true });
     }
     return json({ error: 'Unknown request' }, 400);
   } catch (e) {

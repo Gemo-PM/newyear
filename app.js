@@ -133,29 +133,52 @@ function paintUpd(){const el=$('#updInfo');if(!el)return;
   el.innerHTML=upd?`<b>Version ${esc(upd.version)} is ready</b><span class="sub" style="margin:0">You have ${esc(VERSION)}. Download it, then open the file to install. Your events stay.</span><div class="row start"><a class="btn" href="${esc(upd.url)}">Download update</a></div>`
     :`<span class="sub" style="margin:0">${NATIVE?`Version ${esc(VERSION)}`:'Website version'} · ${LS.get('ny-upd-at')?'checked '+esc(fmtTime(+LS.get('ny-upd-at'))):'not checked yet'}</span>`}
 
-/* ---------- push notifications (website) ---------- */
+/* ---------- push notifications (website: Web Push, Android app: FCM) ---------- */
 const PUSH_OK=!NATIVE&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
 const unb64u=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4)),c=>c.charCodeAt(0));
 let pushSynced=false;
 async function pushSub(){if(!PUSH_OK)return null;try{const r=await navigator.serviceWorker.ready;return await r.pushManager.getSubscription()}catch{return null}}
 async function savePush(s){const j=s.toJSON();await rpc('ny_push_subscribe',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth})}
-async function pushOn(){
+async function webPushOn(){
   const perm=await Notification.requestPermission();
   if(perm!=='granted'){toast(perm==='denied'?'Notifications are blocked. Allow them for this site in your browser settings.':'Notifications were not turned on.');return false}
   const {data,error}=await anon.functions.invoke('notify',{body:{kind:'key'}});if(error||!data||!data.pub)throw new Error("Couldn't set up notifications. Please try again.");
   const r=await navigator.serviceWorker.ready;let sub=await r.pushManager.getSubscription();
   if(!sub)try{sub=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:unb64u(data.pub)})}catch{throw new Error("This browser couldn't turn on notifications. Try Chrome, or open the app from your Home Screen.")}
   await savePush(sub);toast("Notifications on. We'll tell you when the draw starts and when the group chats.");return true}
-async function pushOff(){const sub=await pushSub();if(!sub)return;try{await rpc('ny_push_unsubscribe',{p_endpoint:sub.endpoint})}catch{}await sub.unsubscribe().catch(()=>{})}
+// Android app: Firebase Cloud Messaging through the Capacitor plugin (only in builds that have google-services.json)
+const NPUSH=NATIVE&&C.fcm&&window.capacitorPushNotifications?window.capacitorPushNotifications.PushNotifications:null;
+let npTok=null,npWait=null;
+if(NPUSH){
+  NPUSH.addListener('registration',t=>{npTok=t.value;LS.set('ny-fcm',t.value);if(npWait){npWait.ok(t.value);npWait=null}else if(session&&LS.get('ny-fcm-on')==='1')rpc('ny_push_fcm_subscribe',{p_token:t.value}).catch(()=>{})});
+  NPUSH.addListener('registrationError',e=>{if(npWait){npWait.no(new Error("Couldn't turn on notifications. Check that Google Play services is up to date."));npWait=null}});
+  NPUSH.addListener('pushNotificationActionPerformed',a=>{const u=a&&a.notification&&a.notification.data&&a.notification.data.url;if(u){const q=String(u).split('?')[1]||'';go(q)}});
+  NPUSH.createChannel&&NPUSH.createChannel({id:'ny',name:'Draw and chat',importance:4,vibration:true}).catch(()=>{})}
+const PUSH_ANY=PUSH_OK||!!NPUSH;
+async function npRegister(){return new Promise((ok,no)=>{npWait={ok,no};NPUSH.register().catch(no);setTimeout(()=>{if(npWait){npWait=null;no(new Error("Couldn't reach the notification service. Please try again."))}},20000)})}
+async function npPerm(){try{return (await NPUSH.checkPermissions()).receive}catch{return'prompt'}}
+async function pushIsOn(){if(NPUSH)return LS.get('ny-fcm-on')==='1'&&await npPerm()==='granted';const sub=await pushSub();return!!sub&&Notification.permission==='granted'}
+async function pushCanAsk(){if(NPUSH)return LS.get('ny-fcm-on')!=='1'&&await npPerm()!=='denied';return PUSH_OK&&Notification.permission==='default'&&!await pushSub()}
+async function pushOn(){
+  if(NPUSH){let p=await npPerm();if(p!=='granted')p=(await NPUSH.requestPermissions()).receive;
+    if(p!=='granted'){toast('Notifications are blocked. Allow them for New Year Draw in your phone settings.');return false}
+    const tok=await npRegister();await rpc('ny_push_fcm_subscribe',{p_token:tok});LS.set('ny-fcm-on','1');
+    toast("Notifications on. We'll tell you when the draw starts and when the group chats.");return true}
+  return webPushOn()}
+async function pushOff(){
+  if(NPUSH){const t=npTok||LS.get('ny-fcm');LS.set('ny-fcm-on',null);if(t)try{await rpc('ny_push_fcm_unsubscribe',{p_token:t})}catch{}await NPUSH.unregister().catch(()=>{});LS.set('ny-fcm',null);npTok=null;return}
+  const sub=await pushSub();if(!sub)return;try{await rpc('ny_push_unsubscribe',{p_endpoint:sub.endpoint})}catch{}await sub.unsubscribe().catch(()=>{})}
 // a device that already has notifications on follows whoever is signed in
-async function syncPush(){if(pushSynced||!PUSH_OK||Notification.permission!=='granted')return;pushSynced=true;const sub=await pushSub();if(sub)savePush(sub).catch(()=>{pushSynced=false})}
+async function syncPush(){if(pushSynced)return;
+  if(NPUSH){if(LS.get('ny-fcm-on')!=='1'||await npPerm()!=='granted')return;pushSynced=true;NPUSH.register().catch(()=>{pushSynced=false});return}
+  if(!PUSH_OK||Notification.permission!=='granted')return;pushSynced=true;const sub=await pushSub();if(sub)savePush(sub).catch(()=>{pushSynced=false})}
 function pushRow(){
   if(isIOS&&!standalone)return'<div class="setrow"><span><b>Notifications</b><small>On iPhone or iPad, add this site to your Home Screen first (Share, then "Add to Home Screen") and open it from there.</small></span></div>';
-  if(NATIVE)return'<div class="setrow"><span><b>Notifications</b><small>Coming to the Android app soon. For now, turn them on in the website.</small></span></div>';
-  if(!PUSH_OK)return'';
+  if(NATIVE&&!NPUSH)return'<div class="setrow"><span><b>Notifications</b><small>Coming to the Android app soon. For now, turn them on in the website.</small></span></div>';
+  if(!PUSH_ANY)return'';
   return'<div class="setrow"><span><b>Notifications</b><small>When the draw starts and when someone chats</small></span><button type="button" class="switch" role="switch" id="pushSw" aria-checked="false" aria-label="Notifications"><i></i></button></div>'}
 async function bindPushSwitch(){const sw=$('#pushSw');if(!sw)return;
-  const paint=async()=>{const sub=await pushSub();sw.setAttribute('aria-checked',!!sub&&Notification.permission==='granted')};await paint();
+  const paint=async()=>{sw.setAttribute('aria-checked',await pushIsOn())};await paint();
   sw.onclick=async()=>{sw.disabled=true;try{if(sw.getAttribute('aria-checked')==='true'){await pushOff();toast('Notifications off.')}else await pushOn()}catch(er){toast(errText(er))}await paint();sw.disabled=false}}
 
 /* ---------- boot ---------- */
@@ -295,7 +318,7 @@ async function renderHome(){
   $('#jf').onsubmit=async e=>{e.preventDefault();try{const id=await rpc('ny_join_event',{p_code:$('#jC').value.trim()});toast("You're in the bowl!");go('t=draw&e='+id)}catch(er){toast(errText(er))}};
   $('#cf').onsubmit=async e=>{e.preventDefault();const b=e.submitter;if(b)b.disabled=true;
     try{const id=await rpc('ny_create_event',{p_name:$('#cN').value.trim(),p_budget:$('#cB').value.trim(),p_date:$('#cD').value||null});toast('Event created. Share the invite!');go('t=draw&e='+id)}catch(er){toast(errText(er));if(b)b.disabled=false}};
-  if(PUSH_OK&&Notification.permission==='default'&&!LS.get('ny-nudge-x'))pushSub().then(sub=>{const n=$('#pushNudge');if(!n||sub)return;n.hidden=false;
+  if(PUSH_ANY&&!LS.get('ny-nudge-x'))pushCanAsk().then(can=>{const n=$('#pushNudge');if(!n||!can)return;n.hidden=false;
     $('#nudgeOn').onclick=async()=>{try{if(await pushOn())n.hidden=true}catch(er){toast(errText(er))}};$('#nudgeX').onclick=()=>{LS.set('ny-nudge-x','1');n.hidden=true}});
   try{const list=await rpc('ny_my_events');if(tab!=='home')return;
     $('#evs').innerHTML=list.length?list.map(x=>{const cur=ev&&ev.id===x.id,a=cur&&paper?paper.a:null;

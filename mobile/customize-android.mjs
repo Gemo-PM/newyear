@@ -28,6 +28,22 @@ writeFileSync(styles, readFileSync(styles, 'utf8').replace(
         <item name="windowSplashScreenBackground">${BG}</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>`));
 
+// push notifications: Firebase config, a small white status-bar icon, and the Android 13+ permission
+if (existsSync('google-services.json')) cpSync('google-services.json', 'android/app/google-services.json');
+else console.warn('google-services.json missing: push notifications are off in this build');
+writeFileSync(`${res}/drawable/ic_stat_ny.xml`, `<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12,2.5l2.5,6.1 6.6,0.5 -5,4.3 1.6,6.4L12,16.3 6.3,19.8 7.9,13.4 2.9,9.1l6.6,-0.5z"/>
+</vector>
+`);
+writeFileSync(`${res}/values/ny_colors.xml`, `<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ny_gold">#F2D48A</color>\n</resources>\n`);
+const man = 'android/app/src/main/AndroidManifest.xml';
+let m = readFileSync(man, 'utf8');
+if (!m.includes('POST_NOTIFICATIONS')) m = m.replace('</manifest>', '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n</manifest>');
+m = m.replace(/(<application[^>]*>)/, `$1
+        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_ny" />
+        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/ny_gold" />`);
+writeFileSync(man, m);
+
 // version: build number from CI
 const n = Number(process.env.GITHUB_RUN_NUMBER || 1);
 const gradle = 'android/app/build.gradle';

@@ -63,3 +63,43 @@ export async function makeVapidKeys() {
   const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
   return { pub: b64u(await crypto.subtle.exportKey('raw', kp.publicKey)), priv: jwk.d };
 }
+
+// ---------- Firebase Cloud Messaging (Android app) ----------
+// sa = the Firebase service account JSON (Edge Function secret FCM_SERVICE_ACCOUNT)
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+let fcmAuth = null;
+async function fcmAccessToken(sa) {
+  if (fcmAuth && fcmAuth.key === sa.client_email && fcmAuth.exp > Date.now() + 60e3) return fcmAuth.token;
+  const der = unb64(sa.private_key.replace(/-----[^-]+-----/g, '').replace(/\s+/g, ''));
+  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const now = Math.floor(Date.now() / 1000), aud = sa.token_uri || 'https://oauth2.googleapis.com/token';
+  const head = b64u(te.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
+  const claims = b64u(te.encode(JSON.stringify({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/firebase.messaging', aud, iat: now, exp: now + 3600 })));
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, te.encode(head + '.' + claims));
+  const res = await fetch(aud, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${head}.${claims}.${b64u(sig)}` }) });
+  const j = await res.json();
+  if (!res.ok) throw new Error('FCM sign-in failed: ' + (j.error_description || j.error || res.status));
+  fcmAuth = { key: sa.client_email, token: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 };
+  return fcmAuth.token;
+}
+// tokens: FCM registration tokens; returns the tokens that are no longer valid
+export async function sendFcm(tokens, message, sa) {
+  if (!tokens.length || !sa) return [];
+  const at = await fcmAccessToken(sa), gone = [], base = sa.fcm_base || 'https://fcm.googleapis.com';
+  await Promise.allSettled(tokens.map(async t => {
+    const res = await fetch(`${base}/v1/projects/${sa.project_id}/messages:send`, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + at, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: {
+        token: t,
+        notification: { title: message.title, body: message.body },
+        data: { url: message.url || '' },
+        android: { priority: 'HIGH', collapse_key: message.tag,
+          notification: { tag: message.tag, channel_id: 'ny', icon: 'ic_stat_ny', color: '#F2D48A', sound: 'default' } },
+      } }),
+    });
+    const txt = await res.text();
+    if (res.status === 404 || (res.status === 400 && /registration token|UNREGISTERED/i.test(txt))) gone.push(t);
+  }));
+  return gone;
+}

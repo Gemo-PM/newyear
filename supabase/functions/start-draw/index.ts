@@ -1,6 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { makeDraw } from './draw.js';
-import { sendPush } from './push.js';
+import { sendPush, sendFcm } from './push.js';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -35,13 +35,14 @@ Deno.serve(async (req) => {
   try {
     const [{ data: t }, { data: keys }] = await Promise.all([
       admin.rpc('ny_internal_push_targets', { p_event: eventId }), admin.rpc('ny_internal_push_keys')]);
-    if (t && keys && t.subs.length) {
-      const gone = await sendPush(t.subs, {
-        title: '🎉 The draw has started!', body: `${t.name}: open the app and pick your paper from the bowl.`,
-        url: `?t=draw&e=${eventId}`, tag: `draw-${eventId}`,
-      }, keys, 'https://newyear-draw.jmsmemoracion.workers.dev');
-      if (gone.length) await admin.rpc('ny_internal_push_drop', { p_endpoints: gone });
-    }
+    const msg = { title: '🎉 The draw has started!', body: `${t?.name}: open the app and pick your paper from the bowl.`,
+      url: `?t=draw&e=${eventId}`, tag: `draw-${eventId}` };
+    let sa = null; try { sa = JSON.parse(Deno.env.get('FCM_SERVICE_ACCOUNT') || 'null'); } catch { /* not set up */ }
+    const [web, app] = await Promise.allSettled([
+      t && keys && t.subs.length ? sendPush(t.subs, msg, keys, 'https://newyear-draw.jmsmemoracion.workers.dev') : [],
+      t ? sendFcm(t.fcm || [], msg, sa) : []]);
+    if (web.status === 'fulfilled' && web.value.length) await admin.rpc('ny_internal_push_drop', { p_endpoints: web.value });
+    if (app.status === 'fulfilled' && app.value.length) await admin.rpc('ny_internal_push_fcm_drop', { p_tokens: app.value });
   } catch { /* notifications are optional */ }
   return json({ ok: true, count: draw.participants.length });
 });
