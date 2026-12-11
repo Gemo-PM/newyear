@@ -41,6 +41,9 @@ auth settings (Site URL, email confirmation) without asking — they affect the 
 - Exchange day: `supabase/exchange_day.sql` (migration `newyear_draw_exchange_day`): `events.first_giver` (an alias only),
   `ny_exchange_start(token)` picks once on/after the exchange date (Asia/Manila) and posts a chat line with alias `*`
   (shown as a system message); `notify` `kind:'exchange'` pushes it once (`first_noticed`).
+- Update notice: after a release, android.yml POSTs `notify` `{kind:'release'}`; notify reads GitHub's latest release and
+  `ny_internal_release_claim` (`supabase/app_release.sql`, migration `newyear_draw_app_release`, table `exchange.app_release`)
+  lets it push to all app (FCM) devices once per newer version. Tapping it opens Me and checks for updates.
 - android.yml also builds on `claude/**` branches as a test, but only `main` publishes a release.
 
 ## Still for the user (dashboard)

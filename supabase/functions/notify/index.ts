@@ -2,11 +2,13 @@
 //   {kind:'key'}               -> {pub}  the public VAPID key (made on first use)
 //   {kind:'chat', token, id}   -> tells every member of the dwarf's event that a new message arrived
 //   {kind:'exchange', token}   -> tells everyone who the app picked to give first
+//   {kind:'release'}           -> tells Android app users about a new APK (once per version, checked against GitHub)
 // Called without a sign-in, like the other dwarf actions, so it never learns who the sender is.
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { sendPush, sendFcm, makeVapidKeys } from './push.js';
 
 const SUBJECT = 'https://newyear-draw.jmsmemoracion.workers.dev';
+const REPO = 'Gemo-PM/newyear';
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -59,6 +61,17 @@ Deno.serve(async (req) => {
       await send(n, { title: `🎁 ${n.name}`, body: `Gift exchange time! ${n.first} gives first. Then whoever just got a gift goes next.`,
         url: `?t=draw&e=${n.event_id}`, tag: `exchange-${n.event_id}` });
       return json({ ok: true });
+    }
+    if (body.kind === 'release') { // a new APK was published (the Android build calls this); tells app users once per version
+      const r = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'new-year-draw' } });
+      if (!r.ok) return json({ error: 'GitHub unavailable' }, 502);
+      const j = await r.json(), v = String(j.tag_name || '').replace(/^app-/, '');
+      if (!(j.assets || []).some((x: any) => /\.apk$/i.test(x.name))) return json({ latest: v, sent: 0 });
+      const { data: n } = await admin.rpc('ny_internal_release_claim', { p_version: v });
+      if (!n) return json({ latest: v, sent: 0 });
+      await send({ subs: [], fcm: n.fcm }, { title: '⬆️ New Year Draw update', body: `Version ${v} is ready. Tap to update the app.`,
+        url: '?t=me&upd=1', tag: 'app-update' });
+      return json({ latest: v, sent: n.fcm.length });
     }
     return json({ error: 'Unknown request' }, 400);
   } catch (e) {

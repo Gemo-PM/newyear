@@ -83,3 +83,17 @@ jobs:
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
             --title "New Year Draw (Android) 1.0.${GITHUB_RUN_NUMBER}" \
             --notes "Android app for New Year Draw. Download new-year-draw.apk on your phone and open it to install. From 1.0.4 on, new versions install over the old one. Coming from 1.0.3 or older, uninstall it first."
+
+      - name: Tell app users about the update
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: |
+          # notify checks GitHub's latest release itself and sends once per new version
+          TAG="1.0.${GITHUB_RUN_NUMBER}"
+          for i in 1 2 3 4 5 6; do
+            R=$(curl -s -X POST -H 'Content-Type: application/json' -d '{"kind":"release"}' \
+              https://dvzmbmhtrncoccnhkhzp.supabase.co/functions/v1/notify || true)
+            echo "$R"
+            echo "$R" | grep -q "\"latest\":\"$TAG\"" && break
+            sleep 10
+          done

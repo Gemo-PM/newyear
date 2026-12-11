@@ -152,7 +152,7 @@ let npTok=null,npWait=null;
 if(NPUSH){
   NPUSH.addListener('registration',t=>{npTok=t.value;LS.set('ny-fcm',t.value);if(npWait){npWait.ok(t.value);npWait=null}else if(session&&LS.get('ny-fcm-on')==='1')rpc('ny_push_fcm_subscribe',{p_token:t.value}).catch(()=>{})});
   NPUSH.addListener('registrationError',e=>{if(npWait){npWait.no(new Error("Couldn't turn on notifications. Check that Google Play services is up to date."));npWait=null}});
-  NPUSH.addListener('pushNotificationActionPerformed',a=>{const u=a&&a.notification&&a.notification.data&&a.notification.data.url;if(u){const q=String(u).split('?')[1]||'';go(q)}});
+  NPUSH.addListener('pushNotificationActionPerformed',a=>{const u=a&&a.notification&&a.notification.data&&a.notification.data.url;if(u){const q=String(u).split('?')[1]||'';if(/(^|&)upd=1/.test(q)){checkUpdates(false);go('t=me')}else go(q)}});
   NPUSH.createChannel&&NPUSH.createChannel({id:'ny',name:'Draw and chat',importance:4,vibration:true}).catch(()=>{})}
 const PUSH_ANY=PUSH_OK||!!NPUSH;
 async function npRegister(){return new Promise((ok,no)=>{npWait={ok,no};NPUSH.register().catch(no);setTimeout(()=>{if(npWait){npWait=null;no(new Error("Couldn't reach the notification service. Please try again."))}},20000)})}
