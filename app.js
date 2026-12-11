@@ -133,6 +133,31 @@ function paintUpd(){const el=$('#updInfo');if(!el)return;
   el.innerHTML=upd?`<b>Version ${esc(upd.version)} is ready</b><span class="sub" style="margin:0">You have ${esc(VERSION)}. Download it, then open the file to install. Your events stay.</span><div class="row start"><a class="btn" href="${esc(upd.url)}">Download update</a></div>`
     :`<span class="sub" style="margin:0">${NATIVE?`Version ${esc(VERSION)}`:'Website version'} · ${LS.get('ny-upd-at')?'checked '+esc(fmtTime(+LS.get('ny-upd-at'))):'not checked yet'}</span>`}
 
+/* ---------- push notifications (website) ---------- */
+const PUSH_OK=!NATIVE&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const unb64u=s=>Uint8Array.from(atob(s.replace(/-/g,'+').replace(/_/g,'/')+'==='.slice((s.length+3)%4)),c=>c.charCodeAt(0));
+let pushSynced=false;
+async function pushSub(){if(!PUSH_OK)return null;try{const r=await navigator.serviceWorker.ready;return await r.pushManager.getSubscription()}catch{return null}}
+async function savePush(s){const j=s.toJSON();await rpc('ny_push_subscribe',{p_endpoint:j.endpoint,p_p256dh:j.keys.p256dh,p_auth:j.keys.auth})}
+async function pushOn(){
+  const perm=await Notification.requestPermission();
+  if(perm!=='granted'){toast(perm==='denied'?'Notifications are blocked. Allow them for this site in your browser settings.':'Notifications were not turned on.');return false}
+  const {data,error}=await anon.functions.invoke('notify',{body:{kind:'key'}});if(error||!data||!data.pub)throw new Error("Couldn't set up notifications. Please try again.");
+  const r=await navigator.serviceWorker.ready;let sub=await r.pushManager.getSubscription();
+  if(!sub)try{sub=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:unb64u(data.pub)})}catch{throw new Error("This browser couldn't turn on notifications. Try Chrome, or open the app from your Home Screen.")}
+  await savePush(sub);toast("Notifications on. We'll tell you when the draw starts and when the group chats.");return true}
+async function pushOff(){const sub=await pushSub();if(!sub)return;try{await rpc('ny_push_unsubscribe',{p_endpoint:sub.endpoint})}catch{}await sub.unsubscribe().catch(()=>{})}
+// a device that already has notifications on follows whoever is signed in
+async function syncPush(){if(pushSynced||!PUSH_OK||Notification.permission!=='granted')return;pushSynced=true;const sub=await pushSub();if(sub)savePush(sub).catch(()=>{pushSynced=false})}
+function pushRow(){
+  if(isIOS&&!standalone)return'<div class="setrow"><span><b>Notifications</b><small>On iPhone or iPad, add this site to your Home Screen first (Share, then "Add to Home Screen") and open it from there.</small></span></div>';
+  if(NATIVE)return'<div class="setrow"><span><b>Notifications</b><small>Coming to the Android app soon. For now, turn them on in the website.</small></span></div>';
+  if(!PUSH_OK)return'';
+  return'<div class="setrow"><span><b>Notifications</b><small>When the draw starts and when someone chats</small></span><button type="button" class="switch" role="switch" id="pushSw" aria-checked="false" aria-label="Notifications"><i></i></button></div>'}
+async function bindPushSwitch(){const sw=$('#pushSw');if(!sw)return;
+  const paint=async()=>{const sub=await pushSub();sw.setAttribute('aria-checked',!!sub&&Notification.permission==='granted')};await paint();
+  sw.onclick=async()=>{sw.disabled=true;try{if(sw.getAttribute('aria-checked')==='true'){await pushOff();toast('Notifications off.')}else await pushOn()}catch(er){toast(errText(er))}await paint();sw.disabled=false}}
+
 /* ---------- boot ---------- */
 if(!C.url||!C.key||!window.supabase){
   hero('<h1>Almost ready</h1><p class="lead">This app has not been connected to its database yet.</p>');
@@ -172,6 +197,7 @@ async function route(){
   if(!session){closeEvent();appMode(false);return renderAuth(p.get('join'))}
   if(!priv)priv=await idbGet(session.user.id);
   if(!priv){closeEvent();appMode(false);return renderUnlock()}
+  syncPush();
   if(p.get('join')){const code=p.get('join');
     try{const id=await rpc('ny_join_event',{p_code:code});toast("You're in the bowl!");history.replaceState(null,'','?t=draw&e='+id)}
     catch(e){toast(errText(e));history.replaceState(null,'',location.pathname)}
@@ -260,6 +286,7 @@ async function renderHome(){
   $('#main').innerHTML=`<div class="stack">
     <div class="pagehead"><h1>Your gift exchanges</h1><p class="sub">Open an event to draw, chat and fill in your wishlist.</p></div>
     <section><ul class="evs" id="evs"><li class="empty">Loading…</li></ul></section>
+    <section class="card nudge" id="pushNudge" hidden><div><b>Get notified</b><small>Know right away when the draw starts and when the group chats.</small></div><button id="nudgeOn">Turn on</button><button type="button" class="icobtn" id="nudgeX" aria-label="Not now">✕</button></section>
     <section class="card"><h2>Join an event</h2><form class="form" id="jf"><label>Invite code<input id="jC" maxlength="6" autocapitalize="characters" placeholder="e.g. K7Q2MD" required style="text-transform:uppercase;letter-spacing:.12em"></label><div class="row start"><button>Join</button></div></form></section>
     <section class="card"><h2>Create an event</h2><p class="sub">You'll play too, as a secret dwarf like everyone else.</p><form class="form" id="cf">
       <label>Event name<input id="cN" maxlength="60" value="New Year Draw ${NY}" required></label>
@@ -268,6 +295,8 @@ async function renderHome(){
   $('#jf').onsubmit=async e=>{e.preventDefault();try{const id=await rpc('ny_join_event',{p_code:$('#jC').value.trim()});toast("You're in the bowl!");go('t=draw&e='+id)}catch(er){toast(errText(er))}};
   $('#cf').onsubmit=async e=>{e.preventDefault();const b=e.submitter;if(b)b.disabled=true;
     try{const id=await rpc('ny_create_event',{p_name:$('#cN').value.trim(),p_budget:$('#cB').value.trim(),p_date:$('#cD').value||null});toast('Event created. Share the invite!');go('t=draw&e='+id)}catch(er){toast(errText(er));if(b)b.disabled=false}};
+  if(PUSH_OK&&Notification.permission==='default'&&!LS.get('ny-nudge-x'))pushSub().then(sub=>{const n=$('#pushNudge');if(!n||sub)return;n.hidden=false;
+    $('#nudgeOn').onclick=async()=>{try{if(await pushOn())n.hidden=true}catch(er){toast(errText(er))}};$('#nudgeX').onclick=()=>{LS.set('ny-nudge-x','1');n.hidden=true}});
   try{const list=await rpc('ny_my_events');if(tab!=='home')return;
     $('#evs').innerHTML=list.length?list.map(x=>{const cur=ev&&ev.id===x.id,a=cur&&paper?paper.a:null;
       return`<li><a class="ev ${cur?'cur':''}" href="?t=draw&e=${esc(x.id)}" data-nav="t=draw&e=${esc(x.id)}">${av(a,56)}<span><b>${esc(x.name)}</b><small>${x.status==='drawn'?'Draw started':`${x.members} of 7 joined`}${x.is_creator?' · Creator':''}${x.exchange_date?' · '+esc(fmtDate(x.exchange_date)):''}</small></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></a></li>`}).join('')
@@ -333,7 +362,8 @@ function renderChatTab(){
   $('#emo').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=$('#chatT'),s=i.selectionStart??i.value.length,t=i.selectionEnd??s;
     i.value=i.value.slice(0,s)+b.textContent+i.value.slice(t);const c=s+b.textContent.length;i.focus();i.setSelectionRange(c,c)};
   $('#chatf').onsubmit=async e=>{e.preventDefault();const inp=$('#chatT'),body=inp.value.trim();if(!body)return;inp.value='';$('#emo').hidden=true;
-    try{const m=await drpc('ny_send_message',{p_token:paper.t,p_body:body});if(m.id>lastMsg){msgs.push(m);lastMsg=m.id;renderChat(false,[m]);$('#chatlog').scrollTop=1e9}updateBadge()}
+    try{const m=await drpc('ny_send_message',{p_token:paper.t,p_body:body});if(m.id>lastMsg){msgs.push(m);lastMsg=m.id;renderChat(false,[m]);$('#chatlog').scrollTop=1e9}updateBadge();
+      anon.functions.invoke('notify',{body:{kind:'chat',token:paper.t,id:m.id}}).catch(()=>{})}
     catch(er){inp.value=body;toast(errText(er))}inp.focus()};
 }
 function msgHtml(m,prev){const mine=paper&&m.alias===paper.a,same=prev&&prev.alias===m.alias&&new Date(m.at)-new Date(prev.at)<5*60e3;
@@ -399,17 +429,18 @@ function renderMe(){
         :`<h1>Mystery dwarf</h1><p>${ev?(ev.status==='drawn'?'Your paper could not be opened on this account.':'You get your dwarf when the draw starts. Not even the creator will know which one is you.'):'Open or join an event to get your dwarf.'}</p>`}</div></section>
     <section class="card"><h2>Settings</h2>
       <div class="setrow"><span><b>Sound effects</b><small>Drum roll, music and chimes when you draw</small></span><button type="button" class="switch" role="switch" id="sndSw" aria-checked="${SFX.on()}" aria-label="Sound effects"><i></i></button></div>
+      ${pushRow()}
       <div class="setrow col"><span><b>App updates</b></span><div id="updInfo"></div><div class="row start" style="margin-top:6px"><button class="ghost" id="updChk">Check for updates</button></div></div>
       ${app?`<div class="setrow col"><span><b>Get the app</b></span><div class="row start" style="margin-top:6px">${app}</div></div>`:''}
     </section>
     <section class="card"><h2>Account</h2><p class="sub">Signed in as <b>${esc(session.user.email)}</b></p><button class="ghost danger" id="outBtn">Sign out</button></section>
     <section class="card"><h2>Secret by design</h2><p class="sub" style="margin:0">Your paper is locked with a key only your password can open. The database stores dwarfs, wishlists and chat with no link to any account, so not even the event creator can tell who is who.</p></section>
   </div>`;
-  paintUpd();
+  paintUpd();bindPushSwitch();
   $('#sndSw').onclick=toggleSound;
   $('#updChk').onclick=async e=>{e.target.disabled=true;e.target.textContent='Checking…';await checkUpdates(true);const b=$('#updChk');if(b){b.disabled=false;b.textContent='Check for updates'}};
   const ib=$('#instBtn');if(ib)ib.onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;renderMe()};
-  $('#outBtn').onclick=async()=>{if(!await ask('Sign out on this device?','Sign out'))return;if(session)await idbSet(session.user.id,null);priv=null;LS.set('ny-ev',null);await sb.auth.signOut();toast('Signed out.')};
+  $('#outBtn').onclick=async()=>{if(!await ask('Sign out on this device?','Sign out'))return;await pushOff();pushSynced=false;if(session)await idbSet(session.user.id,null);priv=null;LS.set('ny-ev',null);await sb.auth.signOut();toast('Signed out.')};
 }
 
 /* ---------- stage ---------- */

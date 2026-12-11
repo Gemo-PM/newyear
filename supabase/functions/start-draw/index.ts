@@ -1,5 +1,6 @@
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { makeDraw } from './draw.js';
+import { sendPush } from './push.js';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -30,5 +31,17 @@ Deno.serve(async (req) => {
     p_event: eventId, p_user: u.user.id, p_participants: draw.participants, p_sealed: draw.sealed,
   });
   if (e2) return json({ error: e2.message }, 400);
+  // tell everyone (best effort; the draw already worked)
+  try {
+    const [{ data: t }, { data: keys }] = await Promise.all([
+      admin.rpc('ny_internal_push_targets', { p_event: eventId }), admin.rpc('ny_internal_push_keys')]);
+    if (t && keys && t.subs.length) {
+      const gone = await sendPush(t.subs, {
+        title: '🎉 The draw has started!', body: `${t.name}: open the app and pick your paper from the bowl.`,
+        url: `?t=draw&e=${eventId}`, tag: `draw-${eventId}`,
+      }, keys, 'https://newyear-draw.jmsmemoracion.workers.dev');
+      if (gone.length) await admin.rpc('ny_internal_push_drop', { p_endpoints: gone });
+    }
+  } catch { /* notifications are optional */ }
   return json({ ok: true, count: draw.participants.length });
 });

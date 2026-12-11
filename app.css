@@ -225,3 +225,7 @@ body.app .band.tab-chat{padding:0}
 .switch[aria-checked="true"] i{transform:translateX(20px)}
 @media(max-width:480px){.profile{flex-direction:column;text-align:center}.tiny{justify-content:center}}
 .setrow b{font-weight:700}
+.nudge{display:flex;align-items:center;gap:10px;padding:14px 10px 14px 18px;border-color:var(--gold)}
+.nudge>div{flex:1;display:grid}
+.nudge small{color:var(--mut);font-size:13px}
+.nudge button:not(.icobtn){flex:none}

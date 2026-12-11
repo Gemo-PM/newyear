@@ -28,6 +28,12 @@ That project also runs other apps (`suguan_*`, `km_*` tables) and shares `auth.u
 adds every new account to `suguan_members` with role `pending`. Do not touch those objects, and do not change project-wide
 auth settings (Site URL, email confirmation) without asking — they affect the other apps.
 - Schema applied as migration `newyear_draw_v2`; Edge Function `start-draw` deployed (verify JWT on).
+- Website push: `supabase/push.sql` (migration `newyear_draw_push`): `exchange.push_subs` (per account), `push_keys` (VAPID pair,
+  made by the `notify` function on first use, service role only), `push_state` (chat notice throttle, 15 s per event).
+  Edge Function `notify` (verify JWT off; `kind:'key'` gives the public key, `kind:'chat'` takes a dwarf token + message id and
+  notifies every member, so the sender is never identified; their own open app hides it in `sw.js`). `start-draw` also notifies.
+  `push.js` (Web Crypto VAPID + aes128gcm, no npm) is copied into each function folder; keep the copies identical.
+- Android app has no push yet (would need Firebase Cloud Messaging).
 
 ## Still for the user (dashboard)
 - Redirect URLs: `https://gemo-pm.github.io/newyear/**` (done) and `https://newyear-draw.jmsmemoracion.workers.dev/**` (keep the existing Site URL).
