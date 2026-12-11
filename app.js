@@ -41,7 +41,10 @@ const fixUrl=u=>{u=(u||'').trim();if(!u)return'';if(/^http:\/\//i.test(u))u='htt
 const host=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch{return'link'}};
 const fmtDate=d=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(d||'');if(!m)return'';return new Date(+m[1],m[2]-1,+m[3]).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})};
 const fmtTime=t=>{const d=new Date(t),now=new Date();const tm=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});return d.toDateString()===now.toDateString()?tm:d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+', '+tm};
-const inviteUrl=code=>location.origin+location.pathname+'?join='+encodeURIComponent(code);
+// In the Android app the page runs from https://localhost, so links that leave the app use the public site.
+const NATIVE=!!(window.Capacitor&&window.Capacitor.isNativePlatform&&window.Capacitor.isNativePlatform())||(location.protocol==='https:'&&location.hostname==='localhost');
+const SITE=NATIVE&&C.site?C.site:location.origin+location.pathname;
+const inviteUrl=code=>SITE+'?join='+encodeURIComponent(code);
 const hero=html=>{$('#heroBody').innerHTML=html};
 const stage=html=>{$('#st').innerHTML=html};
 function wlItem(it,i,edit){const u=/^https:\/\//i.test(it.u||'')?it.u:'';
@@ -95,7 +98,7 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;
 $('#installBtn').onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;$('#installBtn').hidden=true};
 window.addEventListener('appinstalled',()=>{$('#installBtn').hidden=true;toast('Installed! Open it from your home screen.')});
 const isIOS=/iphone|ipad|ipod/i.test(navigator.userAgent),standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(!NATIVE&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 
 function stopTimers(){clearInterval(pollT);clearInterval(chatT);pollT=chatT=null}
 async function route(){
@@ -131,12 +134,12 @@ function renderAuth(code){
     $('#aSw').firstChild.textContent=mode==='in'?'New here? ':'Already have an account? ';$('#aMode').textContent=mode==='in'?'Create an account':'Sign in'};
   $('#af').onsubmit=async e=>{e.preventDefault();const email=$('#aE').value.trim(),password=$('#aP').value;$('#aGo').disabled=true;authing=true;
     try{if(mode==='in'){const {data,error}=await sb.auth.signInWithPassword({email,password});if(error)throw error;session=data.session}
-      else{const {data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:location.href}});if(error)throw error;
+      else{const {data,error}=await sb.auth.signUp({email,password,options:{emailRedirectTo:NATIVE?SITE+location.search:location.href}});if(error)throw error;
         if(!data.session){toast('Check your email to confirm your account, then sign in.');if(mode==='up')$('#aMode').click();return}session=data.session}
       $('#aGo').textContent='Setting up your secret key…';await afterPassword(password);authing=false;route()}
     catch(er){toast(/invalid login/i.test(er.message)?'Wrong email or password.':errText(er))}finally{authing=false;const b=$('#aGo');if(b){b.disabled=false;b.textContent=mode==='in'?'Sign in':'Create account'}}};
   $('#aForgot').onclick=async()=>{const email=$('#aE').value.trim();if(!email){toast('Type your email first.');$('#aE').focus();return}
-    const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:location.origin+location.pathname});toast(error?errText(error):'If that email has an account, a reset link is on its way.')};
+    const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:SITE});toast(error?errText(error):'If that email has an account, a reset link is on its way.')};
   $('#main').innerHTML=`<div class="grid"><section class="card"><h2>How it works</h2><ul class="wl">
     <li><span class="num">1</span><div class="tx"><b>Someone creates the event</b><div class="nt2">They share an invite link or a 6-letter code. The creator plays too.</div></div></li>
     <li><span class="num">2</span><div class="tx"><b>Everyone joins on their own</b><div class="nt2">Up to 7 people, one for each dwarf.</div></div></li>
@@ -166,6 +169,7 @@ async function renderHome(){
   showPit(false);stage('');document.title='New Year Draw';
   hero(`<h1>Your gift exchanges</h1><p class="lead">Open an event to draw and chat, or join one with a code.</p>`);
   $('#main').innerHTML=`<div class="grid"><div><section class="card"><h2>My events</h2><ul class="evs" id="evs"><li class="empty">Loading…</li></ul></section>
+    ${/android/i.test(navigator.userAgent)&&!NATIVE&&!standalone&&C.apk?`<section class="card"><h2>Get the Android app</h2><p class="sub">Install the app file on your phone. Android may ask you to allow installs from your browser.</p><div class="row start"><a class="btn" href="${esc(C.apk)}">Download APK</a></div></section>`:''}
     ${isIOS&&!standalone?'<section class="card"><h2>Use it like an app</h2><p class="sub" style="margin:0">On iPhone or iPad, tap the Share button in Safari, then "Add to Home Screen".</p></section>':''}</div>
     <div><section class="card"><h2>Join an event</h2><form class="form" id="jf"><label>Invite code<input id="jC" maxlength="6" autocapitalize="characters" placeholder="e.g. K7Q2MD" required style="text-transform:uppercase;letter-spacing:.12em"></label><div class="row start"><button>Join</button></div></form></section>
     <section class="card"><h2>Create an event</h2><p class="sub">You'll play too, as a secret dwarf like everyone else.</p><form class="form" id="cf">

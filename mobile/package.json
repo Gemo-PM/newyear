@@ -1,0 +1,15 @@
+{
+  "name": "new-year-draw-android",
+  "private": true,
+  "description": "Android app wrapper (Capacitor) for New Year Draw. Built by .github/workflows/android.yml.",
+  "scripts": {
+    "www": "node prepare-www.mjs"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.1.1",
+    "@capacitor/core": "9.1.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.1.1"
+  }
+}

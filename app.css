@@ -64,7 +64,8 @@ a{color:var(--link)}
 .stbox p{margin:8px auto 0;max-width:52ch;color:rgba(235,238,255,.82)}
 .row{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:14px}
 .row.start{justify-content:flex-start}.row.end{justify-content:flex-end;margin:0}
-button{font:700 16px/1 "Plus Jakarta Sans",sans-serif;min-height:44px;padding:0 20px;border-radius:12px;border:0;cursor:pointer;background:var(--acc);color:var(--acci)}
+button,a.btn{font:700 16px/1 "Plus Jakarta Sans",sans-serif;min-height:44px;padding:0 20px;border-radius:12px;border:0;cursor:pointer;background:var(--acc);color:var(--acci)}
+a.btn{display:inline-flex;align-items:center;text-decoration:none}
 button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
 button:disabled{opacity:.5;cursor:not-allowed}
 .gold{background:linear-gradient(180deg,#fbe7b0,#f2d48a);color:#2a1d00;box-shadow:0 6px 0 #a8853a,0 0 24px rgba(242,212,138,.35);transform:translateY(-2px)}

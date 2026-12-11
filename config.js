@@ -2,5 +2,9 @@
 // The publishable key is safe to ship: all data access goes through the database functions.
 window.NY_CONFIG = {
   url: 'https://dvzmbmhtrncoccnhkhzp.supabase.co',
-  key: 'sb_publishable_HBOpN4n3DhNTK8TJ0PL9Yg_hRuF_EFI'
+  key: 'sb_publishable_HBOpN4n3DhNTK8TJ0PL9Yg_hRuF_EFI',
+  // Public website. The Android app uses it for invite links and email links.
+  site: 'https://newyear-draw.pages.dev/',
+  // Android app download, shown to visitors on Android phones.
+  apk: 'https://github.com/Gemo-PM/newyear/releases/latest/download/new-year-draw.apk'
 };

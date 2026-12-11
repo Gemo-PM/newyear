@@ -1,0 +1,16 @@
+{
+  "appId": "io.github.gemopm.newyeardraw",
+  "appName": "New Year Draw",
+  "webDir": "www",
+  "backgroundColor": "#0e1430",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native",
+      "initialViewportFitValueHint": "cover",
+      "style": "DARK"
+    }
+  }
+}

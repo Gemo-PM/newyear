@@ -14,6 +14,14 @@ Nothing stored may link an account (auth user id) to a dwarf alias or to a pick.
 Dwarf actions (`ny_board`, `ny_reveal`, `ny_set_wishlist`, `ny_messages`, `ny_send_message`) are called
 through the unauthenticated client with the dwarf token. Read README.md "Privacy model" before changing data flow.
 
+## Android app and Cloudflare
+- `mobile/` — Capacitor 9 wrapper. `prepare-www.mjs` copies the site files into `www/` (no sw.js), `customize-android.mjs`
+  sets icons (`mobile/res/`), splash and version. `android/` is generated in CI, never committed.
+- `.github/workflows/android.yml` builds a debug-signed APK and publishes it as release `app-1.0.<run>`
+  (stable link: releases/latest/download/new-year-draw.apk). Inside the app the page is `https://localhost`, so
+  `config.js` `site` is used for invite and email links (`NATIVE` in app.js).
+- Cloudflare Pages (project `newyear-draw`, Git integration, no build, output = repo root) serves the website; `_headers` keeps sw.js/config.js uncached.
+
 ## Supabase
 Lives in the existing **Suguan** project (ref `dvzmbmhtrncoccnhkhzp`, org Suguan; the free org had no room for a second project).
 That project also runs other apps (`suguan_*`, `km_*` tables) and shares `auth.users`: its trigger `suguan_user_created`
@@ -22,4 +30,4 @@ auth settings (Site URL, email confirmation) without asking — they affect the 
 - Schema applied as migration `newyear_draw_v2`; Edge Function `start-draw` deployed (verify JWT on).
 
 ## Still for the user (dashboard)
-- Authentication → URL Configuration → add `https://gemo-pm.github.io/newyear/**` to Redirect URLs (keep the existing Site URL).
+- Redirect URLs: `https://gemo-pm.github.io/newyear/**` (done) and `https://newyear-draw.pages.dev/**` (keep the existing Site URL).
