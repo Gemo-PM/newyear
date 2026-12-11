@@ -17,7 +17,7 @@ through the unauthenticated client with the dwarf token. Read README.md "Privacy
 ## Android app and Cloudflare
 - `mobile/` — Capacitor 9 wrapper. `prepare-www.mjs` copies the site files into `www/` (no sw.js), `customize-android.mjs`
   sets icons (`mobile/res/`), splash and version. `android/` is generated in CI, never committed.
-- `.github/workflows/android.yml` builds a debug-signed APK and publishes it as release `app-1.0.<run>`
+- `.github/workflows/android.yml` builds an APK signed with `mobile/debug.keystore` (set in app/build.gradle by customize-android.mjs; CI fails on any other certificate, or updates would not install) and publishes it as release `app-1.0.<run>`
   (stable link: releases/latest/download/new-year-draw.apk). Inside the app the page is `https://localhost`, so
   `config.js` `site` is used for invite and email links (`NATIVE` in app.js).
 - Cloudflare Worker `newyear-draw` (static assets, `wrangler.jsonc` + `.assetsignore`, Git-connected, no build) serves the website at https://newyear-draw.jmsmemoracion.workers.dev/; `_headers` keeps sw.js/config.js uncached.
