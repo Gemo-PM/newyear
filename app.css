@@ -252,3 +252,16 @@ body.app .band.tab-chat{padding:0}
 .msg.mine .mention{color:inherit;text-decoration:underline}
 .mention.me{background:color-mix(in srgb,var(--gold) 45%,transparent);border-radius:6px;padding:0 3px;color:light-dark(#3a2a00,#fff6dc)}
 .msg.tagged .bub{box-shadow:0 0 0 2px var(--gold)}
+/* dwarfs list: aliases and a total only */
+.drawprog{margin:2px 0 16px}
+.drawprog .bar{height:10px;border-radius:99px;background:color-mix(in srgb,var(--mut) 18%,transparent);overflow:hidden}
+.drawprog .bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#f2d48a,#ff6f91);transition:width .6s}
+.drawprog p{margin:8px 0 0;font-size:14px;color:var(--mut)}
+.drawprog b{color:var(--ink)}
+.dgrid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:14px 8px}
+.dgrid li{display:grid;justify-items:center;gap:4px;text-align:center;font-weight:600;font-size:14px}
+.dgrid li small{font-size:11px;font-weight:700;color:light-dark(#6b4e00,#f2d48a);background:light-dark(#fdf1cf,#3a3216);border-radius:99px;padding:1px 8px;margin-top:-2px}
+.dgrid li.mine .av,.dgrid li.mine svg{outline:2px solid var(--gold);outline-offset:2px;border-radius:50%}
+/* privacy screen */
+body.priv .secret:not(.shown){filter:blur(9px);cursor:pointer;-webkit-user-select:none;user-select:none}
+body.priv .secret{transition:filter .25s}

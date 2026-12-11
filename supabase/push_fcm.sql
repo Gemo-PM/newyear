@@ -14,7 +14,7 @@ create or replace function public.ny_push_fcm_subscribe(p_token text) returns vo
 language plpgsql security definer set search_path = '' as $$
 begin
   if auth.uid() is null then raise exception 'Sign in first'; end if;
-  if coalesce(p_token,'') !~ '^[A-Za-z0-9_:\-]{20,4096}$' then raise exception 'Bad token'; end if;
+  if coalesce(p_token,'') !~ '^[A-Za-z0-9_:\-]+$' or char_length(p_token) not between 20 and 4096 then raise exception 'Bad token'; end if;
   insert into exchange.push_fcm(token, user_id) values (p_token, auth.uid())
   on conflict (token) do update set user_id = excluded.user_id;
   delete from exchange.push_fcm where user_id = auth.uid() and token in

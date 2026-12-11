@@ -1,5 +1,5 @@
 // App shell cache. Database calls go straight to Supabase and are never cached.
-const V = 'nydraw-v8';
+const V = 'nydraw-v9';
 const SHELL = ['./', 'index.html', 'app.css', 'app.js', 'dwarfs.js', 'config.js', 'version.js', 'vendor/supabase.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== V).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
@@ -15,13 +15,10 @@ self.addEventListener('fetch', e => {
 self.addEventListener('push', e => {
   let m = {};
   try { m = e.data ? e.data.json() : {}; } catch { m = { title: 'New Year Draw', body: e.data && e.data.text() }; }
-  e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(list => {
-    // the app is open and on screen: it already shows the news (and it may be your own message)
-    if (list.some(c => c.visibilityState === 'visible' && c.focused)) return;
-    return self.registration.showNotification(m.title || 'New Year Draw', {
-      body: m.body || '', tag: m.tag, renotify: !!m.tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png',
-      data: { url: new URL(m.url || './', self.registration.scope).href },
-    });
+  // always shown, even on the sender's own phone: a phone that stays quiet would give the sender away
+  e.waitUntil(self.registration.showNotification(m.title || 'New Year Draw', {
+    body: m.body || '', tag: m.tag, renotify: !!m.tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png',
+    data: { url: new URL(m.url || './', self.registration.scope).href },
   }));
 });
 self.addEventListener('notificationclick', e => {

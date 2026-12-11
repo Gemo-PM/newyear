@@ -22,11 +22,13 @@ export async function makeDraw(members) {
   const order = shuffle(members.slice());
   const aliases = shuffle(ALIASES.slice()).slice(0, n);
   const tokens = order.map(() => b64u(crypto.getRandomValues(new Uint8Array(32))));
+  // read keys: only the giver's paper holds the key to their recipient's wishlist
+  const reads = order.map(() => b64u(crypto.getRandomValues(new Uint8Array(32))));
   const participants = [], sealed = [];
   for (let i = 0; i < n; i++) {
-    participants.push({ alias: aliases[i], token_hash: await sha256hex(tokens[i]) });
+    participants.push({ alias: aliases[i], token_hash: await sha256hex(tokens[i]), read_hash: await sha256hex(reads[i]) });
     // one random circle: each dwarf gives to the next, nobody gets themselves
-    const paper = JSON.stringify({ a: aliases[i], t: tokens[i], r: aliases[(i + 1) % n] });
+    const paper = JSON.stringify({ a: aliases[i], t: tokens[i], r: aliases[(i + 1) % n], k: reads[(i + 1) % n] });
     const key = await crypto.subtle.importKey('jwk', order[i].pub, ALG, false, ['encrypt']);
     const ct = new Uint8Array(await crypto.subtle.encrypt(ALG, key, new TextEncoder().encode(paper)));
     sealed.push({ user_id: order[i].user_id, sealed: b64(ct) });

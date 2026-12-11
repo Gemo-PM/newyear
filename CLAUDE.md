@@ -31,7 +31,7 @@ auth settings (Site URL, email confirmation) without asking — they affect the 
 - Website push: `supabase/push.sql` (migration `newyear_draw_push`): `exchange.push_subs` (per account), `push_keys` (VAPID pair,
   made by the `notify` function on first use, service role only), `push_state` (chat notice throttle, 15 s per event).
   Edge Function `notify` (verify JWT off; `kind:'key'` gives the public key, `kind:'chat'` takes a dwarf token + message id and
-  notifies every member, so the sender is never identified; their own open app hides it in `sw.js`). `start-draw` also notifies.
+  notifies every member, so the sender is never identified; it is shown on every phone, the sender's too, and the APK shows it in the foreground via `presentationOptions`). `start-draw` also notifies.
   `push.js` (Web Crypto VAPID + aes128gcm, no npm) is copied into each function folder; keep the copies identical.
 - Android app push: Firebase Cloud Messaging (Firebase project `new-year-draw`). `mobile/google-services.json` is committed
   (not a secret); `config.js` `fcm: true` turns the switch on in the app. `supabase/push_fcm.sql` (migration
@@ -44,6 +44,9 @@ auth settings (Site URL, email confirmation) without asking — they affect the 
 - Update notice: after a release, android.yml POSTs `notify` `{kind:'release'}`; notify reads GitHub's latest release and
   `ny_internal_release_claim` (`supabase/app_release.sql`, migration `newyear_draw_app_release`, table `exchange.app_release`)
   lets it push to all app (FCM) devices once per newer version. Tapping it opens Me and checks for updates.
+- Privacy (`supabase/privacy.sql`, migration `newyear_draw_privacy`): per-dwarf read key (`participants.read_hash`), key sealed
+  in the giver's paper as `k`; `ny_recipient(token,key)`; `ny_board` gives aliases + `drawn`/`total` only (legacy draws without
+  read keys still get wishlists until reset). Never show per-dwarf activity (counts, drawn state) in the UI.
 - android.yml also builds on `claude/**` branches as a test, but only `main` publishes a release.
 
 ## Still for the user (dashboard)

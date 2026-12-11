@@ -7,9 +7,14 @@ const NY = new Date().getMonth() === 0 ? new Date().getFullYear() : new Date().g
 const C = window.NY_CONFIG || {};
 const DW = window.Dwarfs;
 const av = (a, s) => a ? DW.svg(a, s) : DW.mystery(s);
+// privacy screen: parts marked .secret (your dwarf, your pick) stay blurred until tapped
+const PRIV = () => localStorage.getItem('ny-priv') === '1';
+function applyPriv(){document.body.classList.toggle('priv',PRIV())}
+document.addEventListener('click',e=>{if(!PRIV())return;const el=e.target.closest('.secret');if(!el||el.classList.contains('shown'))return;
+  e.preventDefault();e.stopPropagation();el.classList.add('shown');setTimeout(()=>el.classList.remove('shown'),5000)},true);
 
 let sb = null, anon = null, session = null, priv = null;
-let ev = null, paper = null, board = null, busy = false, pollT = null, chatT = null, editIdx = -1, stKey = '';
+let ev = null, paper = null, board = null, recip = null, busy = false, pollT = null, chatT = null, editIdx = -1, stKey = '';
 let msgs = [], lastMsg = 0, authing = false, recovering = false, tab = 'home';
 
 /* ---------- decor: papers in the bowl + fireworks ---------- */
@@ -38,6 +43,15 @@ async function rpc(fn,args){const {data,error}=await sb.rpc(fn,args||{});if(erro
 // Dwarf actions go out without your sign-in, so the server only ever sees the dwarf's secret token.
 async function drpc(fn,args){const {data,error}=await anon.rpc(fn,args||{});if(error)throw error;return data}
 const fixUrl=u=>{u=(u||'').trim();if(!u)return'';if(/^http:\/\//i.test(u))u='https://'+u.slice(7);if(!/^https:\/\//i.test(u))u='https://'+u.replace(/^\/+/,'');try{return new URL(u).href}catch{return''}};
+// shop share links can carry who shared them: drop tracking and share parameters, and refuse short share links
+const SHORT_LINK=/^(s\.shopee\.[a-z.]+|shp\.ee|s\.lazada\.[a-z.]+|c\.lazada\.[a-z.]+|vt\.tiktok\.com|vm\.tiktok\.com|tiktok\.com\/t|a\.co|amzn\.to|bit\.ly|tinyurl\.com|fb\.me|l\.facebook\.com|lm\.facebook\.com)$/i;
+const SHOP_HOST=/(^|\.)(shopee\.[a-z.]+|lazada\.[a-z.]+|tiktok\.com|zalora\.[a-z.]+|temu\.com|shein\.com)$/i;
+const TRACK_PARAM=/^(utm_.*|fbclid|gclid|igsh|igshid|si|ref|ref_.*|share.*|sharer.*|uid|user.*|sp_atk|xptdk|smtt|spm|scm|from|clickTrackInfo|laz_.*|af_.*|mmp_pid|_branch.*|is_from_webapp|sender_device|sec_user_id|u_code|tt_from|mibextid|trk.*)$/i;
+function cleanLink(u){if(!u)return{u:''};let x;try{x=new URL(u)}catch{return{u:''}}
+  const h=x.hostname.replace(/^www\./,''),dir=x.pathname.replace(/\/+$/,'').replace(/\/[^/]*$/,'');
+  if(SHORT_LINK.test(h)||SHORT_LINK.test(h+dir))return{u:'',short:true};
+  if(SHOP_HOST.test(x.hostname))x.search='';else for(const k of [...x.searchParams.keys()])if(TRACK_PARAM.test(k))x.searchParams.delete(k);
+  x.hash='';return{u:x.href}}
 const host=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch{return'link'}};
 const fmtDate=d=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(d||'');if(!m)return'';return new Date(+m[1],m[2]-1,+m[3]).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})};
 const fmtTime=t=>{const d=new Date(t),now=new Date();const tm=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});return d.toDateString()===now.toDateString()?tm:d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+', '+tm};
@@ -47,7 +61,7 @@ const SITE=NATIVE&&C.site?C.site:location.origin+location.pathname;
 const inviteUrl=code=>SITE+'?join='+encodeURIComponent(code);
 const hero=html=>{$('#heroBody').innerHTML=html};
 const stage=html=>{$('#st').innerHTML=html};
-function wlItem(it,i,edit){const u=/^https:\/\//i.test(it.u||'')?it.u:'';
+function wlItem(it,i,edit){const u=/^https:\/\//i.test(it.u||'')?cleanLink(it.u).u:'';
  return`<li><span class="num">${i+1}</span><div class="tx"><b>${esc(it.t)}</b>${it.n?`<div class="nt2">${esc(it.n)}</div>`:''}${u?`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(host(u))} ↗</a>`:''}</div>${edit?`<div class="acts"><button class="ghost sm" data-e="${i}">Edit</button><button class="ghost sm" data-d="${i}">Delete</button></div>`:''}</li>`}
 
 /* ---------- keys: your private key is locked with your password, in this browser ---------- */
@@ -76,6 +90,7 @@ async function openSealed(s){if(!s||!priv)return null;try{return JSON.parse(new 
 
 /* ---------- sound effects (made on the fly, no audio files) ---------- */
 const LS={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch{}}};
+applyPriv();
 const SFX=(()=>{let ac=null,out=null,nb=null;
   const on=()=>LS.get('ny-sound')!=='off';
   const ctx=()=>{if(!on())return null;if(!ac){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;ac=new A();out=ac.createGain();out.gain.value=.6;out.connect(ac.destination)}
@@ -214,7 +229,7 @@ if(!NATIVE&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js
 if(NATIVE&&Date.now()-(+LS.get('ny-upd-at')||0)>6*3600e3)setTimeout(()=>checkUpdates(false),3000);
 
 function stopTimers(){clearInterval(pollT);clearInterval(chatT);pollT=chatT=null}
-function closeEvent(){stopTimers();ev=null;paper=null;board=null;stKey='';editIdx=-1;msgs=[];lastMsg=0}
+function closeEvent(){stopTimers();ev=null;paper=null;board=null;recip=null;stKey='';editIdx=-1;msgs=[];lastMsg=0}
 function appMode(on){document.body.classList.toggle('app',on);$('#tabbar').hidden=!on;$('#appbar').hidden=!on;if(!on)$('#hero').hidden=false}
 async function route(){
   if(recovering)return;
@@ -325,22 +340,26 @@ async function renderHome(){
     $('#nudgeOn').onclick=async()=>{try{if(await pushOn())n.hidden=true}catch(er){toast(errText(er))}};$('#nudgeX').onclick=()=>{LS.set('ny-nudge-x','1');n.hidden=true}});
   try{const list=await rpc('ny_my_events');if(tab!=='home')return;
     $('#evs').innerHTML=list.length?list.map(x=>{const cur=ev&&ev.id===x.id,a=cur&&paper?paper.a:null;
-      return`<li><a class="ev ${cur?'cur':''}" href="?t=draw&e=${esc(x.id)}" data-nav="t=draw&e=${esc(x.id)}">${av(a,56)}<span><b>${esc(x.name)}</b><small>${x.status==='drawn'?'Draw started':`${x.members} of 7 joined`}${x.is_creator?' · Creator':''}${x.exchange_date?' · '+esc(fmtDate(x.exchange_date)):''}</small></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></a></li>`}).join('')
+      return`<li><a class="ev ${cur?'cur':''}" href="?t=draw&e=${esc(x.id)}" data-nav="t=draw&e=${esc(x.id)}"><span class="${a?'secret':''}">${av(a,56)}</span><span><b>${esc(x.name)}</b><small>${x.status==='drawn'?'Draw started':`${x.members} of 7 joined`}${x.is_creator?' · Creator':''}${x.exchange_date?' · '+esc(fmtDate(x.exchange_date)):''}</small></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></svg></a></li>`}).join('')
       :'<li class="empty card">No events yet. Join one with a code or create your own below.</li>'}
   catch(er){$('#evs').innerHTML=`<li class="empty">${esc(errText(er))}</li>`}
 }
 
 /* ---------- draw tab ---------- */
 function showPit(on){$('#pit').hidden=!on}
-async function loadPaper(){paper=null;board=null;if(ev.status!=='drawn')return;
+async function loadPaper(){paper=null;board=null;recip=null;if(ev.status!=='drawn')return;
   paper=await openSealed(ev.sealed);
-  if(paper){try{board=await drpc('ny_board',{p_token:paper.t})}catch{paper=null}}}
+  if(paper){try{board=await drpc('ny_board',{p_token:paper.t});await loadRecip()}catch{paper=null}}}
+// the wishlist of the dwarf you give to; newer papers carry a key that opens only that one
+async function loadRecip(){if(!paper||!board)return;
+  if(paper.k){recip=await drpc('ny_recipient',{p_token:paper.t,p_key:paper.k});return}
+  recip=(board.board||[]).find(b=>b.alias===paper.r&&b.wishlist)||null}
 async function refresh(){if(!ev||busy||document.hidden)return;
   try{const n=await rpc('ny_event',{p_event:ev.id});const changed=n.status!==ev.status||n.sealed!==ev.sealed;ev=n;
     if(changed){msgs=[];lastMsg=0;await loadPaper();renderTab();pollChat();return}
-    if(paper){board=await drpc('ny_board',{p_token:paper.t})}
+    if(paper){board=await drpc('ny_board',{p_token:paper.t});await loadRecip()}
     if(tab==='draw'){renderHeroText();renderX();renderBoard();renderRecip();renderStage()}else if(tab==='wish')renderRecipList()}catch{}}
-const recipientRow=()=>board&&paper?board.board.find(b=>b.alias===paper.r):null;
+const recipientRow=()=>paper?recip:null;
 function renderHeroText(){
   const c=[];if(ev.budget)c.push('₱'+ev.budget);const d=fmtDate(ev.date);if(d)c.push(d);c.push(ev.members+' of 7 joined');
   hero(`<div class="meta">${c.map(x=>`<span class="chip">${esc(x)}</span>`).join('')}</div>`);
@@ -350,7 +369,7 @@ function renderDraw(){
   const open=ev.status==='open';
   $('#main').innerHTML=`<div class="stack">
     <section class="card xday" id="xCard" hidden></section>
-    <section class="card recip" id="recCard" hidden></section>
+    <section class="card recip secret" id="recCard" hidden></section>
     ${open?`<section class="card"><h2>Invite people</h2><p class="sub">Send this link or code. Each person joins on their own. Up to 7 people.</p><div class="code">${esc(ev.code)}</div>
       <div class="row start"><button id="copyInv">Copy invite link</button>${navigator.share?'<button class="ghost" id="shareInv">Share</button>':''}</div></section>`:''}
     <section class="card"><h2>The dwarfs</h2><div id="board"></div></section>
@@ -359,7 +378,7 @@ function renderDraw(){
       <div class="f2"><label>Budget (₱)<input id="eB" maxlength="20" inputmode="numeric" value="${esc(ev.budget)}"></label><label>Exchange date<input id="eD" type="date" value="${esc(ev.date||'')}"></label></div>
       <div class="row start"><button class="ghost">Save details</button></div></form>
       <div class="row start sep">${open?'<button id="startBtn">Start the draw</button>':'<button class="ghost" id="resetBtn">Reset the draw</button>'}<button class="ghost danger" id="delBtn">Delete event</button></div>
-      <div class="lock">${lockIcon}<span>Even as creator, you can't see who is behind each dwarf or who picked whom. The server seals each person's paper with their own key, and nothing in the database links an account to a dwarf.</span></div></section>`
+      <div class="lock">${lockIcon}<span>Even as creator, you can't see who is behind each dwarf or who picked whom. The server seals each person's paper with their own key, and nothing saved in the database links an account to a dwarf.</span></div></section>`
       :(open?'<div class="row start"><button class="ghost danger" id="leaveBtn">Leave this event</button></div>':'')}
   </div>`;
   renderX();renderBoard();renderRecip();renderStage();bindEvent();
@@ -367,8 +386,12 @@ function renderDraw(){
 function renderBoard(){const el=$('#board');if(!el)return;
   if(!board){el.innerHTML=`<p class="sub">${ev.members} of 7 have joined. Dwarf names appear here once the draw starts.</p>
     <div class="slots">${Array.from({length:7},(_,i)=>`<span class="slot ${i<ev.members?'on':''}">${i<ev.members?'✓':''}</span>`).join('')}</div>`;return}
-  const done=board.board.filter(b=>b.revealed).length;
-  el.innerHTML=`<p class="sub">${done} of ${board.board.length} have drawn.</p><ul class="ppl">${board.board.map(b=>`<li>${av(b.alias,44)}<span class="nm">${esc(b.alias)}${b.alias===paper.a?' (you)':''}<small>${b.wishlist.length} on wishlist</small></span><span class="badge ${b.revealed?'ok':''}">${b.revealed?'Drawn':'Not yet'}</span></li>`).join('')}</ul>`}
+  // only aliases and a total: showing who has drawn or how many wishes each has would let people match a dwarf to a phone
+  const done=board.drawn??0,total=board.total??board.board.length,pct=total?Math.round(done*100/total):0;
+  el.innerHTML=`<div class="drawprog"><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}" aria-label="Papers drawn"><i style="width:${pct}%"></i></div>
+    <p><b>${done} of ${total}</b> ${done===total?'have drawn. Everyone has their pick! 🎉':'have drawn their paper.'}</p></div>
+    <ul class="dgrid">${board.board.map(b=>`<li class="${b.alias===paper.a&&!PRIV()?'mine':''}">${av(b.alias,56)}<span>${esc(b.alias)}</span>${b.alias===paper.a&&!PRIV()?'<small>You</small>':''}</li>`).join('')}</ul>
+    <p class="tiny">${lockIcon}<span>To keep everyone hidden, the app doesn't show who has drawn or how many wishes each dwarf has.</span></p>`}
 function renderRecip(){const card=$('#recCard');if(!card)return;const r=recipientRow(),show=!!r&&board.revealed&&!busy;card.hidden=!show;if(!show)return;
   card.innerHTML=`<div class="me">${av(r.alias,64)}<div><small class="sub" style="margin:0">You're giving a gift to</small><b>${esc(r.alias)}</b><p>${r.wishlist.length?`${r.wishlist.length} item${r.wishlist.length>1?'s':''} on their wishlist`:"Their wishlist is still empty"}</p></div></div>
     <div class="row start"><a class="btn" href="?t=wish&e=${esc(ev.id)}" data-nav="t=wish&e=${esc(ev.id)}">See ${esc(r.alias)}'s wishlist</a></div>`}
@@ -379,8 +402,8 @@ const daysTo=(a,b)=>Math.round((Date.UTC(...b.split('-').map((x,i)=>i===1?x-1:+x
 function renderX(){const card=$('#xCard');if(!card||xBusy)return;if(!board||!paper){card.hidden=true;return}card.hidden=false;
   const f=board.first,seenK='ny-first-'+ev.id;
   if(f){const you=f===paper.a;
-    card.innerHTML=`<h2>Gift exchange</h2><div class="xpick">${av(f,88)}<div><small>First to give</small><b>${esc(f)}${you?' (you!)':''}</b></div></div>
-      <ol class="xsteps"><li><b>${esc(f)}</b> gives a gift to their pick${you?'. That means you start! 🎁':'.'}</li><li>Whoever just got a gift gives next.</li><li>Keep going until everyone has given.</li></ol>
+    card.innerHTML=`<h2>Gift exchange</h2><div class="xpick">${av(f,88)}<div><small>First to give</small><b>${esc(f)}${you&&!PRIV()?' (you!)':''}</b></div></div>
+      <ol class="xsteps"><li><b>${esc(f)}</b> gives a gift to their pick.${you&&!PRIV()?' That means you start! 🎁':''}</li><li>Whoever just got a gift gives next.</li><li>Keep going until everyone has given.</li></ol>
       <div class="row start"><button class="ghost" id="xAgain">Watch the pick again</button></div>`;
     $('#xAgain').onclick=()=>spinFirst(f);
     if(LS.get(seenK)!==f&&tab==='draw'&&!document.hidden){LS.set(seenK,f);spinFirst(f)}return}
@@ -408,11 +431,11 @@ function renderChatTab(){
   const me=paper?paper.a:null,broken=ev.status==='drawn'&&!paper;
   if(!paper){$('#main').innerHTML=`<div class="stack"><section class="card center-card">${av(null,72)}<h2>Group chat</h2><div class="lock">${lockIcon}<span>${broken?"Your paper can't be opened on this account anymore (for example, after a password reset). Ask the creator to reset the draw.":'The chat opens when the draw starts, so everyone can talk as their dwarf without giving themselves away.'}</span></div></section></div>`;return}
   $('#main').innerHTML=`<div class="chatpage">
-    <div class="chathead">${av(me,30)}<span>You're chatting as <b>${esc(me)}</b>. Nobody can see who you are.</span></div>
+    <div class="chathead secret">${av(me,30)}<span>You're chatting as <b>${esc(me)}</b>. Nobody can see who you are.</span></div>
     <div class="chatlog" id="chatlog" aria-live="polite"></div>
     <div class="emo" id="emo" hidden>${EMOJI.map(e=>`<button type="button" aria-label="${e}">${e}</button>`).join('')}</div>
     <div class="mnt" id="mnt" hidden></div>
-    <form class="chatin" id="chatf" autocomplete="off"><button type="button" class="icobtn emobtn" id="emoBtn" aria-label="Emoji" aria-expanded="false">😊</button><input id="chatT" maxlength="1000" placeholder="Message as ${esc(me)}…" aria-label="Message" enterkeyhint="send"><button class="sendbtn" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 20 4l-6 16-3-7z"/></svg></button></form>
+    <form class="chatin" id="chatf" autocomplete="off"><button type="button" class="icobtn emobtn" id="emoBtn" aria-label="Emoji" aria-expanded="false">😊</button><input id="chatT" maxlength="1000" placeholder="${PRIV()?'Message…':`Message as ${esc(me)}…`}" aria-label="Message" enterkeyhint="send"><button class="sendbtn" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 20 4l-6 16-3-7z"/></svg></button></form>
   </div>`;
   renderChat(true);
   $('#emoBtn').onclick=()=>{const p=$('#emo'),o=p.hidden;p.hidden=!o;$('#emoBtn').setAttribute('aria-expanded',o);if(o)$('#chatlog').scrollTop=1e9};
@@ -426,19 +449,19 @@ function renderChatTab(){
 }
 const DWARFS=['Doc','Grumpy','Happy','Sleepy','Bashful','Sneezy','Dopey'],MRE=new RegExp('@('+DWARFS.join('|')+')\\b','gi');
 const mentions=(body,a)=>!!a&&(body.match(MRE)||[]).some(x=>x.slice(1).toLowerCase()===a.toLowerCase());
-const withMentions=html=>html.replace(MRE,(x,n)=>{const a=DWARFS.find(d=>d.toLowerCase()===n.toLowerCase());return`<b class="mention ${paper&&a===paper.a?'me':''}">@${a}</b>`});
-// @ in the chat box: suggest the dwarfs in this draw
+const withMentions=html=>html.replace(MRE,(x,n)=>{const a=DWARFS.find(d=>d.toLowerCase()===n.toLowerCase());return`<b class="mention ${paper&&a===paper.a&&!PRIV()?'me':''}">@${a}</b>`});
+// @ in the chat box: suggest every dwarf in this draw, yours too (a missing name would point at you)
 function bindMention(){const inp=$('#chatT'),box=$('#mnt');
   const tok=()=>{const c=inp.selectionStart??inp.value.length,m=/(^|\s)@(\w*)$/.exec(inp.value.slice(0,c));return m?{q:m[2].toLowerCase(),start:c-m[2].length-1,end:c}:null};
-  const show=()=>{const t=tok();const list=t&&board?board.board.map(b=>b.alias).filter(a=>a!==paper.a&&a.toLowerCase().startsWith(t.q)):[];
+  const show=()=>{const t=tok();const list=t&&board?board.board.map(b=>b.alias).filter(a=>a.toLowerCase().startsWith(t.q)):[];
     box.hidden=!list.length;if(!list.length)return;
     box.innerHTML=list.map(a=>`<button type="button" data-a="${esc(a)}">${av(a,26)}<span>${esc(a)}</span></button>`).join('')};
   inp.addEventListener('input',show);inp.addEventListener('click',show);inp.addEventListener('keyup',e=>{if(e.key.startsWith('Arrow'))show()});
   box.onmousedown=e=>e.preventDefault();
   box.onclick=e=>{const b=e.target.closest('button');const t=tok();if(!b||!t)return;const ins='@'+b.dataset.a+' ';
     inp.value=inp.value.slice(0,t.start)+ins+inp.value.slice(t.end);const c=t.start+ins.length;inp.focus();inp.setSelectionRange(c,c);box.hidden=true}}
-function msgHtml(m,prev){if(m.alias==='*')return`<div class="sysmsg"><span>${esc(m.body)}</span><small>${esc(fmtTime(m.at))}</small></div>`;const mine=paper&&m.alias===paper.a,same=prev&&prev.alias===m.alias&&new Date(m.at)-new Date(prev.at)<5*60e3;
-  const tagged=!mine&&paper&&mentions(m.body,paper.a);
+function msgHtml(m,prev){const priv=PRIV();if(m.alias==='*')return`<div class="sysmsg"><span>${esc(m.body)}</span><small>${esc(fmtTime(m.at))}</small></div>`;const mine=paper&&m.alias===paper.a&&!priv,same=prev&&prev.alias===m.alias&&new Date(m.at)-new Date(prev.at)<5*60e3;
+  const tagged=!mine&&!priv&&paper&&mentions(m.body,paper.a);
   return`<div class="msg ${mine?'mine':''} ${same?'cont':''} ${tagged?'tagged':''}">${mine?'':`<span class="avs">${same?'':av(m.alias,34)}</span>`}<div class="bub">${same?'':`<small>${esc(mine?'You':m.alias)} · ${esc(fmtTime(m.at))}</small>`}<span>${withMentions(esc(m.body))}</span></div></div>`}
 function renderChat(full,added){const log=$('#chatlog');if(!log)return;
   const near=log.scrollHeight-log.scrollTop-log.clientHeight<80;
@@ -457,10 +480,10 @@ function updateBadge(){const b=$('#chatBadge');let n=0;
 function renderWish(){
   const me=paper?paper.a:null,r=recipientRow();
   $('#main').innerHTML=`<div class="stack">
-    ${paper?(board.revealed&&r?`<section class="card recip"><div class="me">${av(r.alias,56)}<div><small class="sub" style="margin:0">Your pick</small><b>${esc(r.alias)}'s wishlist</b></div></div><p class="sub" style="margin-top:12px">Updates whenever they change it.</p><ul class="wl" id="recList"></ul></section>`
+    ${paper?(board.revealed&&r?`<section class="card recip secret"><div class="me">${av(r.alias,56)}<div><small class="sub" style="margin:0">Your pick</small><b>${esc(r.alias)}'s wishlist</b></div></div><p class="sub" style="margin-top:12px">Updates whenever they change it.</p><ul class="wl" id="recList"></ul></section>`
       :`<section class="card"><h2>Who are you shopping for?</h2><p class="sub">Draw your paper first. Then their wishlist shows up here.</p><div class="row start"><a class="btn gold" href="?t=draw&e=${esc(ev.id)}" data-nav="t=draw&e=${esc(ev.id)}">Go draw</a></div></section>`):''}
     <section class="card"><h2>My wishlist</h2>
-      ${paper?`<p class="sub">Your giver sees this under the name ${esc(me)}. Add a link if you want a specific item.</p><ul class="wl" id="myList"></ul>
+      ${paper?`<p class="sub">Your giver sees this under the name <b class="secret">${esc(me)}</b>. Add a link if you want a specific item.</p><ul class="wl" id="myList"></ul>
       <form class="form sep" id="wf" autocomplete="off">
         <label>Item<input id="wT" maxlength="120" placeholder="e.g. 30 oz tumbler" required></label>
         <label>Link (optional)<input id="wU" maxlength="500" inputmode="url" placeholder="https://shopee.ph/…"></label>
@@ -477,8 +500,10 @@ function renderMine(){const el=$('#myList');if(!el||!board)return;const w=board.
 function bindWish(){const wf=$('#wf');if(!wf)return;editIdx=-1;
   const resetForm=()=>{editIdx=-1;wf.reset();$('#wSave').textContent='Add to wishlist';$('#wCancel').hidden=true};
   const save=async list=>{try{board.wishlist=await drpc('ny_set_wishlist',{p_token:paper.t,p_items:list});renderMine();return true}catch(er){toast(errText(er));return false}};
-  wf.onsubmit=async e=>{e.preventDefault();const t=$('#wT').value.trim();if(!t)return;const raw=$('#wU').value.trim(),u=fixUrl(raw);
+  wf.onsubmit=async e=>{e.preventDefault();const t=$('#wT').value.trim();if(!t)return;const raw=$('#wU').value.trim(),c=cleanLink(fixUrl(raw)),u=c.u;
+    if(c.short){toast("That's a share link, and it can show who shared it. Open it, then copy the full address from the browser bar instead.");return}
     if(raw&&!u){toast("That link doesn't look right. Please check it.");return}
+    if(u!==fixUrl(raw))$('#wU').value=u;
     const list=(board.wishlist||[]).map(x=>({...x})),it={t,u,n:$('#wN').value.trim()},wasEdit=editIdx>=0&&editIdx<list.length;
     if(wasEdit)list[editIdx]=it;else{if(list.length>=25){toast('Up to 25 items only.');return}list.push(it)}
     $('#wSave').disabled=true;if(await save(list)){toast(wasEdit?'Item updated.':'Added to your wishlist.');resetForm()}$('#wSave').disabled=false};
@@ -495,20 +520,22 @@ function renderMe(){
     :/android/i.test(navigator.userAgent)&&!standalone&&C.apk?`<a class="btn" href="${esc(C.apk)}">Download the Android app</a>`
     :isIOS&&!standalone?'<p class="sub" style="margin:0">On iPhone or iPad, tap Share in Safari, then "Add to Home Screen".</p>':'';
   $('#main').innerHTML=`<div class="stack">
-    <section class="card profile">${av(me,112)}
+    <section class="card profile secret">${av(me,112)}
       <div><small class="sub" style="margin:0">${ev?esc(ev.name):'No event open'}</small>
       ${me?`<h1>You are ${esc(me)}</h1><p>${esc(info.tag)}${/[.!?]$/.test(info.tag)?'':'.'}</p><p class="tiny">${lockIcon}<span>Only you can see this. Everyone else just sees ${esc(me)}.</span></p>`
         :`<h1>Mystery dwarf</h1><p>${ev?(ev.status==='drawn'?'Your paper could not be opened on this account.':'You get your dwarf when the draw starts. Not even the creator will know which one is you.'):'Open or join an event to get your dwarf.'}</p>`}</div></section>
     <section class="card"><h2>Settings</h2>
       <div class="setrow"><span><b>Sound effects</b><small>Drum roll, music and chimes when you draw</small></span><button type="button" class="switch" role="switch" id="sndSw" aria-checked="${SFX.on()}" aria-label="Sound effects"><i></i></button></div>
+      <div class="setrow"><span><b>Privacy screen</b><small>Blur your dwarf and your pick so people near you can't peek. Tap a blurred part to see it for 5 seconds.</small></span><button type="button" class="switch" role="switch" id="privSw" aria-checked="${PRIV()}" aria-label="Privacy screen"><i></i></button></div>
       ${pushRow()}
       <div class="setrow col"><span><b>App updates</b></span><div id="updInfo"></div><div class="row start" style="margin-top:6px"><button class="ghost" id="updChk">Check for updates</button></div></div>
       ${app?`<div class="setrow col"><span><b>Get the app</b></span><div class="row start" style="margin-top:6px">${app}</div></div>`:''}
     </section>
     <section class="card"><h2>Account</h2><p class="sub">Signed in as <b>${esc(session.user.email)}</b></p><button class="ghost danger" id="outBtn">Sign out</button></section>
-    <section class="card"><h2>Secret by design</h2><p class="sub" style="margin:0">Your paper is locked with a key only your password can open. The database stores dwarfs, wishlists and chat with no link to any account, so not even the event creator can tell who is who.</p></section>
+    <section class="card"><h2>Secret by design</h2><p class="sub" style="margin:0">Your paper is locked with a key only your password can open. Dwarfs, wishlists and chat are saved with no link to any account, so not even the event creator can tell who is who. Only your giver can open your wishlist, and the app never shows who has drawn. One limit: like any website, the server keeps short-lived request logs (times and network addresses) that only the app's admin can open.</p></section>
   </div>`;
   paintUpd();bindPushSwitch();
+  $('#privSw').onclick=()=>{const on=!PRIV();LS.set('ny-priv',on?'1':null);applyPriv();renderMe();toast(on?'Privacy screen on.':'Privacy screen off.')};
   $('#sndSw').onclick=toggleSound;
   $('#updChk').onclick=async e=>{e.target.disabled=true;e.target.textContent='Checking…';await checkUpdates(true);const b=$('#updChk');if(b){b.disabled=false;b.textContent='Check for updates'}};
   const ib=$('#instBtn');if(ib)ib.onclick=async()=>{if(!deferred)return;deferred.prompt();await deferred.userChoice;deferred=null;renderMe()};
@@ -525,7 +552,7 @@ function renderStage(){if(busy||!ev||tab!=='draw')return;
   if(st==='open')stage(ev.is_creator?`<h2>Waiting for everyone to join</h2><p>${ev.members} of 7 are in the bowl. Start the draw when everyone has joined${ev.members<3?' (you need at least 3)':''}.</p>`
       :`<h2>You're in the bowl!</h2><p>${ev.members} of 7 so far. Waiting for the creator to start the draw.</p>`);
   else if(st==='broken')stage("<h2>Your paper is locked</h2><p>It can't be opened on this account anymore. Ask the creator to reset the draw.</p>");
-  else if(st==='ready'){stage(`<h2>Your turn to draw!</h2><p>You are ${esc(paper.a)}. Press the button or tap the bowl to pick a paper.</p><div class="row"><button class="gold" id="drawBtn">Draw a paper</button></div>`);
+  else if(st==='ready'){stage(`<h2>Your turn to draw!</h2><p>You are <b class="secret">${esc(paper.a)}</b>. Press the button or tap the bowl to pick a paper.</p><div class="row"><button class="gold" id="drawBtn">Draw a paper</button></div>`);
     $('#drawBtn').onclick=draw;bw.classList.add('go');bw.onclick=draw}
   else{setWho(paper.r);setSlip('open');bw.classList.add('dim');
     stage('<h2>Keep it a secret!</h2><p>Only you can see your pick.</p><div class="row"><button class="ghost" id="replayBtn">Watch the draw again</button></div>');

@@ -20,6 +20,12 @@ Everyone plays as one of the Seven Dwarfs, with a group chat where everyone talk
   wishlist, no account), messages (dwarf + text). Nothing links an account to a dwarf, and
   picks are only inside the sealed papers.
 - Dwarf actions (wishlist, chat, reveal) are sent without the user's sign-in, using the dwarf token.
+- Side channels are closed too: each dwarf has a random read key (only its hash is stored), sealed in
+  the paper of the person who gives to that dwarf, so only the giver can read that wishlist (`ny_recipient`).
+  `ny_board` returns aliases and a total "drawn" count only, never per-dwarf wishlists or who has drawn.
+  Push notifications ring every member's phone, the sender's too. Shop share links are cleaned of
+  sharer/tracking parameters, and short share links are refused. An optional privacy screen blurs your
+  dwarf and your pick until tapped.
 
 Limits worth knowing:
 - If someone resets their password after the draw, their old paper can't be opened; the
