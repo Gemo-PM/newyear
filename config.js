@@ -8,5 +8,6 @@ window.NY_CONFIG = {
   // GitHub repo that publishes the Android builds (used by Check for updates).
   repo: 'Gemo-PM/newyear',
   // Android app download, shown to visitors on Android phones.
-  apk: 'https://github.com/Gemo-PM/newyear/releases/latest/download/new-year-draw.apk'
+  apk: 'https://github.com/Gemo-PM/newyear/releases/latest/download/new-year-draw.apk',
+  fcm: true   // Android app push (mobile/google-services.json)
 };

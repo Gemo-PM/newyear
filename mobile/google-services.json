@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "421039238214",
+    "project_id": "new-year-draw",
+    "storage_bucket": "new-year-draw.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:421039238214:android:6946a2fc55ec4d5491ee47",
+        "android_client_info": {
+          "package_name": "io.github.gemopm.newyeardraw"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCxG0XwJoNIU_OZTADqAryQ9WfpVx-c_lk"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
