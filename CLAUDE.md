@@ -38,6 +38,9 @@ auth settings (Site URL, email confirmation) without asking — they affect the 
   `newyear_draw_push_fcm`): `exchange.push_fcm` tokens per account. `sendFcm` in push.js signs in with the service
   account from the Edge Function secret `FCM_SERVICE_ACCOUNT` (set by the user in the dashboard; never in chat or the repo).
   prepare-www.mjs injects the Capacitor core + push plugin scripts into `www/index.html` (app build only).
+- Exchange day: `supabase/exchange_day.sql` (migration `newyear_draw_exchange_day`): `events.first_giver` (an alias only),
+  `ny_exchange_start(token)` picks once on/after the exchange date (Asia/Manila) and posts a chat line with alias `*`
+  (shown as a system message); `notify` `kind:'exchange'` pushes it once (`first_noticed`).
 - android.yml also builds on `claude/**` branches as a test, but only `main` publishes a release.
 
 ## Still for the user (dashboard)

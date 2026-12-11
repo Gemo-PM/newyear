@@ -336,7 +336,7 @@ async function refresh(){if(!ev||busy||document.hidden)return;
   try{const n=await rpc('ny_event',{p_event:ev.id});const changed=n.status!==ev.status||n.sealed!==ev.sealed;ev=n;
     if(changed){msgs=[];lastMsg=0;await loadPaper();renderTab();pollChat();return}
     if(paper){board=await drpc('ny_board',{p_token:paper.t})}
-    if(tab==='draw'){renderHeroText();renderBoard();renderRecip();renderStage()}else if(tab==='wish')renderRecipList()}catch{}}
+    if(tab==='draw'){renderHeroText();renderX();renderBoard();renderRecip();renderStage()}else if(tab==='wish')renderRecipList()}catch{}}
 const recipientRow=()=>board&&paper?board.board.find(b=>b.alias===paper.r):null;
 function renderHeroText(){
   const c=[];if(ev.budget)c.push('₱'+ev.budget);const d=fmtDate(ev.date);if(d)c.push(d);c.push(ev.members+' of 7 joined');
@@ -346,6 +346,7 @@ function renderDraw(){
   renderHeroText();
   const open=ev.status==='open';
   $('#main').innerHTML=`<div class="stack">
+    <section class="card xday" id="xCard" hidden></section>
     <section class="card recip" id="recCard" hidden></section>
     ${open?`<section class="card"><h2>Invite people</h2><p class="sub">Send this link or code. Each person joins on their own. Up to 7 people.</p><div class="code">${esc(ev.code)}</div>
       <div class="row start"><button id="copyInv">Copy invite link</button>${navigator.share?'<button class="ghost" id="shareInv">Share</button>':''}</div></section>`:''}
@@ -358,7 +359,7 @@ function renderDraw(){
       <div class="lock">${lockIcon}<span>Even as creator, you can't see who is behind each dwarf or who picked whom. The server seals each person's paper with their own key, and nothing in the database links an account to a dwarf.</span></div></section>`
       :(open?'<div class="row start"><button class="ghost danger" id="leaveBtn">Leave this event</button></div>':'')}
   </div>`;
-  renderBoard();renderRecip();renderStage();bindEvent();
+  renderX();renderBoard();renderRecip();renderStage();bindEvent();
 }
 function renderBoard(){const el=$('#board');if(!el)return;
   if(!board){el.innerHTML=`<p class="sub">${ev.members} of 7 have joined. Dwarf names appear here once the draw starts.</p>
@@ -368,6 +369,35 @@ function renderBoard(){const el=$('#board');if(!el)return;
 function renderRecip(){const card=$('#recCard');if(!card)return;const r=recipientRow(),show=!!r&&board.revealed&&!busy;card.hidden=!show;if(!show)return;
   card.innerHTML=`<div class="me">${av(r.alias,64)}<div><small class="sub" style="margin:0">You're giving a gift to</small><b>${esc(r.alias)}</b><p>${r.wishlist.length?`${r.wishlist.length} item${r.wishlist.length>1?'s':''} on their wishlist`:"Their wishlist is still empty"}</p></div></div>
     <div class="row start"><a class="btn" href="?t=wish&e=${esc(ev.id)}" data-nav="t=wish&e=${esc(ev.id)}">See ${esc(r.alias)}'s wishlist</a></div>`}
+
+/* ---------- exchange day: the app picks who gives first ---------- */
+let xBusy=false;
+const daysTo=(a,b)=>Math.round((Date.UTC(...b.split('-').map((x,i)=>i===1?x-1:+x))-Date.UTC(...a.split('-').map((x,i)=>i===1?x-1:+x)))/864e5);
+function renderX(){const card=$('#xCard');if(!card||xBusy)return;if(!board||!paper){card.hidden=true;return}card.hidden=false;
+  const f=board.first,seenK='ny-first-'+ev.id;
+  if(f){const you=f===paper.a;
+    card.innerHTML=`<h2>Gift exchange</h2><div class="xpick">${av(f,88)}<div><small>First to give</small><b>${esc(f)}${you?' (you!)':''}</b></div></div>
+      <ol class="xsteps"><li><b>${esc(f)}</b> gives a gift to their pick${you?'. That means you start! 🎁':'.'}</li><li>Whoever just got a gift gives next.</li><li>Keep going until everyone has given.</li></ol>
+      <div class="row start"><button class="ghost" id="xAgain">Watch the pick again</button></div>`;
+    $('#xAgain').onclick=()=>spinFirst(f);
+    if(LS.get(seenK)!==f&&tab==='draw'&&!document.hidden){LS.set(seenK,f);spinFirst(f)}return}
+  const left=board.date?daysTo(board.today,board.date):0;
+  if(left>0){card.innerHTML=`<h2>Gift exchange</h2><p class="sub">On ${esc(fmtDate(board.date))}, the app will pick who gives first. ${left===1?'That\'s tomorrow!':`${left} days to go.`}</p>`;return}
+  card.innerHTML=`<h2>${board.date?"It's gift exchange day! 🎉":'Gift exchange'}</h2><p class="sub">When everyone is together, let the app pick who gives first. Anyone can press it, and it picks only once for the whole group.</p>
+    <div class="row start"><button class="gold" id="xGo">Pick who gives first</button></div>`;
+  $('#xGo').onclick=pickFirst}
+async function pickFirst(){if(xBusy||!paper)return;SFX.unlock();const b=$('#xGo');if(b)b.disabled=true;
+  try{const r=await drpc('ny_exchange_start',{p_token:paper.t});board.first=r.first;board.first_at=r.first_at;LS.set('ny-first-'+ev.id,r.first);
+    try{anon.functions.invoke('notify',{body:{kind:'exchange',token:paper.t}}).catch(()=>{})}catch{}pollChat();await spinFirst(r.first)}
+  catch(er){toast(errText(er));if(b)b.disabled=false}}
+async function spinFirst(f){const card=$('#xCard');if(!card||xBusy||!board)return;xBusy=true;SFX.unlock();
+  const names=board.board.map(b=>b.alias);
+  card.innerHTML=`<h2>Who gives first?</h2><div class="xspin"><span id="xFace">${av(names[0],120)}</span><b id="xName">${esc(names[0])}</b></div>`;
+  card.scrollIntoView({behavior:RM?'auto':'smooth',block:'center'});
+  try{if(!RM){SFX.music(3.6);SFX.roll(2.6);let i=0,d=60;const t0=performance.now();
+      while(performance.now()-t0<2600){i=(i+1)%names.length;$('#xFace').innerHTML=av(names[i],120);$('#xName').textContent=names[i];await wait(d);d*=1.12}}
+    $('#xFace').innerHTML=av(f,120);$('#xName').textContent=f;$('.xspin').classList.add('win');SFX.chime();SFX.pops(6);confetti();await wait(1600)}
+  finally{xBusy=false;renderX()}}
 
 /* ---------- chat tab ---------- */
 const EMOJI='😀 😂 🥹 😍 😘 😎 🤩 🥳 😅 😭 🤔 🙈 🙏 👍 👏 🙌 💪 ❤️ 💛 ✨ 🎉 🎊 🎆 🎇 🎁 🎄 🍾 🥂 🍰 🍜 🛍️ 💸 🤫 👀 🔥 ⭐'.split(' ');
@@ -389,7 +419,7 @@ function renderChatTab(){
       anon.functions.invoke('notify',{body:{kind:'chat',token:paper.t,id:m.id}}).catch(()=>{})}
     catch(er){inp.value=body;toast(errText(er))}inp.focus()};
 }
-function msgHtml(m,prev){const mine=paper&&m.alias===paper.a,same=prev&&prev.alias===m.alias&&new Date(m.at)-new Date(prev.at)<5*60e3;
+function msgHtml(m,prev){if(m.alias==='*')return`<div class="sysmsg"><span>${esc(m.body)}</span><small>${esc(fmtTime(m.at))}</small></div>`;const mine=paper&&m.alias===paper.a,same=prev&&prev.alias===m.alias&&new Date(m.at)-new Date(prev.at)<5*60e3;
   return`<div class="msg ${mine?'mine':''} ${same?'cont':''}">${mine?'':`<span class="avs">${same?'':av(m.alias,34)}</span>`}<div class="bub">${same?'':`<small>${esc(mine?'You':m.alias)} · ${esc(fmtTime(m.at))}</small>`}<span>${esc(m.body)}</span></div></div>`}
 function renderChat(full,added){const log=$('#chatlog');if(!log)return;
   const near=log.scrollHeight-log.scrollTop-log.clientHeight<80;
