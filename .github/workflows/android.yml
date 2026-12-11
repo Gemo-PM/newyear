@@ -68,6 +68,15 @@ jobs:
           ./gradlew assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk ../new-year-draw.apk
 
+      - name: Check the signing key
+        working-directory: mobile
+        run: |
+          # every release must carry the same certificate, or Android refuses to update ("App not installed")
+          SIGNER=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          GOT=$("$SIGNER" verify --print-certs new-year-draw.apk | grep -m1 'SHA-256 digest' | awk '{print $NF}')
+          echo "certificate: $GOT"
+          test "$GOT" = "35977e3f94028b44924836be6919759148967d3da8866e525561632d11d00a69" || { echo "Wrong signing key"; exit 1; }
+
       - uses: actions/upload-artifact@v5
         with:
           name: new-year-draw-apk

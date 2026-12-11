@@ -49,5 +49,15 @@ const n = Number(process.env.GITHUB_RUN_NUMBER || 1);
 const gradle = 'android/app/build.gradle';
 writeFileSync(gradle, readFileSync(gradle, 'utf8')
   .replace(/versionCode \d+/, `versionCode ${n}`)
-  .replace(/versionName "[^"]*"/, `versionName "1.0.${n}"`));
+  .replace(/versionName "[^"]*"/, `versionName "1.0.${n}"`)
+  // sign every build with mobile/debug.keystore, so a new version installs over the old one
+  .replace(/^android \{/m, `android {
+    signingConfigs {
+        debug {
+            storeFile file('../../debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }`));
 console.log('android customized, version 1.0.' + n);
