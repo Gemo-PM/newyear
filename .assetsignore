@@ -1,0 +1,10 @@
+.git
+.github
+.assetsignore
+wrangler.jsonc
+mobile
+supabase
+node_modules
+.wrangler
+CLAUDE.md
+README.md

@@ -1,0 +1,9 @@
+// Cloudflare Workers static site: serves the repo root as-is (no build step).
+{
+  "name": "newyear-draw",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": ".",
+    "not_found_handling": "single-page-application"
+  }
+}

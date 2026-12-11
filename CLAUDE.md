@@ -20,7 +20,7 @@ through the unauthenticated client with the dwarf token. Read README.md "Privacy
 - `.github/workflows/android.yml` builds a debug-signed APK and publishes it as release `app-1.0.<run>`
   (stable link: releases/latest/download/new-year-draw.apk). Inside the app the page is `https://localhost`, so
   `config.js` `site` is used for invite and email links (`NATIVE` in app.js).
-- Cloudflare Pages (project `newyear-draw`, Git integration, no build, output = repo root) serves the website; `_headers` keeps sw.js/config.js uncached.
+- Cloudflare Worker `newyear-draw` (static assets, `wrangler.jsonc` + `.assetsignore`, Git-connected, no build) serves the website at https://newyear-draw.jmsmemoracion.workers.dev/; `_headers` keeps sw.js/config.js uncached.
 
 ## Supabase
 Lives in the existing **Suguan** project (ref `dvzmbmhtrncoccnhkhzp`, org Suguan; the free org had no room for a second project).
@@ -30,4 +30,4 @@ auth settings (Site URL, email confirmation) without asking — they affect the 
 - Schema applied as migration `newyear_draw_v2`; Edge Function `start-draw` deployed (verify JWT on).
 
 ## Still for the user (dashboard)
-- Redirect URLs: `https://gemo-pm.github.io/newyear/**` (done) and `https://newyear-draw.pages.dev/**` (keep the existing Site URL).
+- Redirect URLs: `https://gemo-pm.github.io/newyear/**` (done) and `https://newyear-draw.jmsmemoracion.workers.dev/**` (keep the existing Site URL).
