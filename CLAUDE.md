@@ -14,9 +14,12 @@ Nothing stored may link an account (auth user id) to a dwarf alias or to a pick.
 Dwarf actions (`ny_board`, `ny_reveal`, `ny_set_wishlist`, `ny_messages`, `ny_send_message`) are called
 through the unauthenticated client with the dwarf token. Read README.md "Privacy model" before changing data flow.
 
-## Remaining setup
-1. Create a Supabase project in the user's **Suguan** organization (ask which region; Singapore `ap-southeast-1` is closest to PH).
-2. Apply `supabase/schema.sql` as a migration.
-3. Deploy Edge Function `start-draw` from `supabase/functions/start-draw/` (verify JWT on).
-4. Fill `config.js` with the project URL and publishable key; commit and push to `main`.
-5. Remind the user to: turn off Authentication → Email → Confirm email; set Site URL + Redirect URL to the Pages address.
+## Supabase
+Lives in the existing **Suguan** project (ref `dvzmbmhtrncoccnhkhzp`, org Suguan; the free org had no room for a second project).
+That project also runs other apps (`suguan_*`, `km_*` tables) and shares `auth.users`: its trigger `suguan_user_created`
+adds every new account to `suguan_members` with role `pending`. Do not touch those objects, and do not change project-wide
+auth settings (Site URL, email confirmation) without asking — they affect the other apps.
+- Schema applied as migration `newyear_draw_v2`; Edge Function `start-draw` deployed (verify JWT on).
+
+## Still for the user (dashboard)
+- Authentication → URL Configuration → add `https://gemo-pm.github.io/newyear/**` to Redirect URLs (keep the existing Site URL).
