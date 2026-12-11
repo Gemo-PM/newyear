@@ -120,15 +120,18 @@ async function checkUpdates(manual){
       const j=await r.json(),v=(j.tag_name||'').replace(/^app-/,''),apk=(j.assets||[]).find(x=>/\.apk$/i.test(x.name));
       LS.set('ny-upd-at',String(Date.now()));
       if(apk&&VERSION!=='web'&&newer(v,VERSION)){upd={version:v,url:apk.browser_download_url,notes:j.body||''};showUpd()}
-      else{upd=null;$('#updBar').hidden=true;if(manual)toast(`You're up to date (version ${VERSION}).`)}
+      else{upd=null;$('#updBar').hidden=true;updH();if(manual)toast(`You're up to date (version ${VERSION}).`)}
     }catch{if(manual)toast("Couldn't check for updates. Check your connection.")}
     if(tab==='me')paintUpd();return}
   // website: ask the browser for a fresh copy of the app files
   try{const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();
     if(reg){await reg.update();const w=reg.installing||reg.waiting;if(w){toast('Updating…');w.addEventListener('statechange',()=>{if(w.state==='activated')location.reload()});setTimeout(()=>location.reload(),2500);return}}
     if(manual)toast("You're on the latest version.")}catch{if(manual)toast("Couldn't check for updates. Check your connection.")}}
-function showUpd(){if(!upd)return;if(LS.get('ny-upd-skip')===upd.version)return;$('#updText').textContent=`Version ${upd.version} is available.`;$('#updGo').href=upd.url;$('#updBar').hidden=false}
-$('#updX').onclick=()=>{if(upd)LS.set('ny-upd-skip',upd.version);$('#updBar').hidden=true};
+function showUpd(){if(!upd)return;if(LS.get('ny-upd-skip')===upd.version)return;$('#updText').textContent=`Version ${upd.version} is available.`;$('#updGo').href=upd.url;$('#updBar').hidden=false;updH()}
+// the chat page fills the screen, so it must leave room for the update banner
+function updH(){const b=$('#updBar');document.documentElement.style.setProperty('--updh',b.hidden?'0px':b.offsetHeight+'px')}
+addEventListener('resize',updH);
+$('#updX').onclick=()=>{if(upd)LS.set('ny-upd-skip',upd.version);$('#updBar').hidden=true;updH()};
 function paintUpd(){const el=$('#updInfo');if(!el)return;
   el.innerHTML=upd?`<b>Version ${esc(upd.version)} is ready</b><span class="sub" style="margin:0">You have ${esc(VERSION)}. Download it, then open the file to install. Your events stay.</span><div class="row start"><a class="btn" href="${esc(upd.url)}">Download update</a></div>`
     :`<span class="sub" style="margin:0">${NATIVE?`Version ${esc(VERSION)}`:'Website version'} · ${LS.get('ny-upd-at')?'checked '+esc(fmtTime(+LS.get('ny-upd-at'))):'not checked yet'}</span>`}
@@ -395,8 +398,8 @@ async function spinFirst(f){const card=$('#xCard');if(!card||xBusy||!board)retur
   card.innerHTML=`<h2>Who gives first?</h2><div class="xspin"><span id="xFace">${av(names[0],120)}</span><b id="xName">${esc(names[0])}</b></div>`;
   card.scrollIntoView({behavior:RM?'auto':'smooth',block:'center'});
   try{if(!RM){SFX.music(3.6);SFX.roll(2.6);let i=0,d=60;const t0=performance.now();
-      while(performance.now()-t0<2600){i=(i+1)%names.length;$('#xFace').innerHTML=av(names[i],120);$('#xName').textContent=names[i];await wait(d);d*=1.12}}
-    $('#xFace').innerHTML=av(f,120);$('#xName').textContent=f;$('.xspin').classList.add('win');SFX.chime();SFX.pops(6);confetti();await wait(1600)}
+      while(performance.now()-t0<2600){if(!$('#xFace'))return;i=(i+1)%names.length;$('#xFace').innerHTML=av(names[i],120);$('#xName').textContent=names[i];await wait(d);d*=1.12}}
+    if(!$('#xFace'))return;$('#xFace').innerHTML=av(f,120);$('#xName').textContent=f;$('.xspin').classList.add('win');SFX.chime();SFX.pops(6);confetti();await wait(1600)}
   finally{xBusy=false;renderX()}}
 
 /* ---------- chat tab ---------- */
@@ -408,19 +411,35 @@ function renderChatTab(){
     <div class="chathead">${av(me,30)}<span>You're chatting as <b>${esc(me)}</b>. Nobody can see who you are.</span></div>
     <div class="chatlog" id="chatlog" aria-live="polite"></div>
     <div class="emo" id="emo" hidden>${EMOJI.map(e=>`<button type="button" aria-label="${e}">${e}</button>`).join('')}</div>
+    <div class="mnt" id="mnt" hidden></div>
     <form class="chatin" id="chatf" autocomplete="off"><button type="button" class="icobtn emobtn" id="emoBtn" aria-label="Emoji" aria-expanded="false">😊</button><input id="chatT" maxlength="1000" placeholder="Message as ${esc(me)}…" aria-label="Message" enterkeyhint="send"><button class="sendbtn" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 20 4l-6 16-3-7z"/></svg></button></form>
   </div>`;
   renderChat(true);
   $('#emoBtn').onclick=()=>{const p=$('#emo'),o=p.hidden;p.hidden=!o;$('#emoBtn').setAttribute('aria-expanded',o);if(o)$('#chatlog').scrollTop=1e9};
   $('#emo').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=$('#chatT'),s=i.selectionStart??i.value.length,t=i.selectionEnd??s;
     i.value=i.value.slice(0,s)+b.textContent+i.value.slice(t);const c=s+b.textContent.length;i.focus();i.setSelectionRange(c,c)};
-  $('#chatf').onsubmit=async e=>{e.preventDefault();const inp=$('#chatT'),body=inp.value.trim();if(!body)return;inp.value='';$('#emo').hidden=true;
+  bindMention();
+  $('#chatf').onsubmit=async e=>{e.preventDefault();const inp=$('#chatT'),body=inp.value.trim();if(!body)return;inp.value='';$('#emo').hidden=true;$('#mnt').hidden=true;
     try{const m=await drpc('ny_send_message',{p_token:paper.t,p_body:body});if(m.id>lastMsg){msgs.push(m);lastMsg=m.id;renderChat(false,[m]);$('#chatlog').scrollTop=1e9}updateBadge();
       anon.functions.invoke('notify',{body:{kind:'chat',token:paper.t,id:m.id}}).catch(()=>{})}
     catch(er){inp.value=body;toast(errText(er))}inp.focus()};
 }
+const DWARFS=['Doc','Grumpy','Happy','Sleepy','Bashful','Sneezy','Dopey'],MRE=new RegExp('@('+DWARFS.join('|')+')\\b','gi');
+const mentions=(body,a)=>!!a&&(body.match(MRE)||[]).some(x=>x.slice(1).toLowerCase()===a.toLowerCase());
+const withMentions=html=>html.replace(MRE,(x,n)=>{const a=DWARFS.find(d=>d.toLowerCase()===n.toLowerCase());return`<b class="mention ${paper&&a===paper.a?'me':''}">@${a}</b>`});
+// @ in the chat box: suggest the dwarfs in this draw
+function bindMention(){const inp=$('#chatT'),box=$('#mnt');
+  const tok=()=>{const c=inp.selectionStart??inp.value.length,m=/(^|\s)@(\w*)$/.exec(inp.value.slice(0,c));return m?{q:m[2].toLowerCase(),start:c-m[2].length-1,end:c}:null};
+  const show=()=>{const t=tok();const list=t&&board?board.board.map(b=>b.alias).filter(a=>a!==paper.a&&a.toLowerCase().startsWith(t.q)):[];
+    box.hidden=!list.length;if(!list.length)return;
+    box.innerHTML=list.map(a=>`<button type="button" data-a="${esc(a)}">${av(a,26)}<span>${esc(a)}</span></button>`).join('')};
+  inp.addEventListener('input',show);inp.addEventListener('click',show);inp.addEventListener('keyup',e=>{if(e.key.startsWith('Arrow'))show()});
+  box.onmousedown=e=>e.preventDefault();
+  box.onclick=e=>{const b=e.target.closest('button');const t=tok();if(!b||!t)return;const ins='@'+b.dataset.a+' ';
+    inp.value=inp.value.slice(0,t.start)+ins+inp.value.slice(t.end);const c=t.start+ins.length;inp.focus();inp.setSelectionRange(c,c);box.hidden=true}}
 function msgHtml(m,prev){if(m.alias==='*')return`<div class="sysmsg"><span>${esc(m.body)}</span><small>${esc(fmtTime(m.at))}</small></div>`;const mine=paper&&m.alias===paper.a,same=prev&&prev.alias===m.alias&&new Date(m.at)-new Date(prev.at)<5*60e3;
-  return`<div class="msg ${mine?'mine':''} ${same?'cont':''}">${mine?'':`<span class="avs">${same?'':av(m.alias,34)}</span>`}<div class="bub">${same?'':`<small>${esc(mine?'You':m.alias)} · ${esc(fmtTime(m.at))}</small>`}<span>${esc(m.body)}</span></div></div>`}
+  const tagged=!mine&&paper&&mentions(m.body,paper.a);
+  return`<div class="msg ${mine?'mine':''} ${same?'cont':''} ${tagged?'tagged':''}">${mine?'':`<span class="avs">${same?'':av(m.alias,34)}</span>`}<div class="bub">${same?'':`<small>${esc(mine?'You':m.alias)} · ${esc(fmtTime(m.at))}</small>`}<span>${withMentions(esc(m.body))}</span></div></div>`}
 function renderChat(full,added){const log=$('#chatlog');if(!log)return;
   const near=log.scrollHeight-log.scrollTop-log.clientHeight<80;
   if(full)log.innerHTML=msgs.length?msgs.map((m,i)=>msgHtml(m,msgs[i-1])).join(''):'<p class="empty center">No messages yet. Say hi as your dwarf! 👋</p>';
