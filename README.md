@@ -1,7 +1,7 @@
 # New Year Draw (v2)
 
 Gift-exchange draw that works as a website and installs as an app (PWA).
-Everyone plays as one of the Seven Dwarfs, with a group chat where everyone talks as their dwarf.
+Everyone plays as a secret character from one group (the Seven Dwarfs, Powerpuff Girls, Ninja Turtles, planets, fruits and more, 3 to 30 people) or a mix, with a group chat where everyone talks as their character.
 
 ## Files
 - Repo root — the static site/app (`index.html`, `app.js`, …), served by GitHub Pages from `main` / root.

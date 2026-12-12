@@ -19,16 +19,16 @@ Deno.serve(async (req) => {
   const jwt = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
   const { data: u } = await admin.auth.getUser(jwt);
   if (!u?.user) return json({ error: 'Sign in first' }, 401);
-  let eventId = '';
-  try { eventId = (await req.json()).event_id; } catch { /* handled below */ }
+  let eventId = '', theme = 'dwarfs';
+  try { const b = await req.json(); eventId = b.event_id; if (typeof b.theme === 'string' && b.theme) theme = b.theme; } catch { /* handled below */ }
   if (!eventId) return json({ error: 'Missing event' }, 400);
 
   const { data: members, error: e1 } = await admin.rpc('ny_internal_draw_inputs', { p_event: eventId, p_user: u.user.id });
   if (e1) return json({ error: e1.message }, 400);
   let draw;
-  try { draw = await makeDraw(members); } catch (e) { return json({ error: (e as Error).message }, 400); }
+  try { draw = await makeDraw(members, theme); } catch (e) { return json({ error: (e as Error).message }, 400); }
   const { error: e2 } = await admin.rpc('ny_internal_apply_draw', {
-    p_event: eventId, p_user: u.user.id, p_participants: draw.participants, p_sealed: draw.sealed,
+    p_event: eventId, p_user: u.user.id, p_participants: draw.participants, p_sealed: draw.sealed, p_theme: theme,
   });
   if (e2) return json({ error: e2.message }, 400);
   // tell everyone (best effort; the draw already worked)

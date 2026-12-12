@@ -2,7 +2,9 @@
 
 Static PWA (no build step) + Supabase. Site files live at the repo root and are served by GitHub Pages.
 
-- `index.html`, `app.css`, `app.js` — the app; `dwarfs.js` — original SVG dwarf avatars
+- `index.html`, `app.css`, `app.js` — the app; `dwarfs.js` — original SVG dwarf avatars; `chars.js` — character groups
+  (v2: 3–30 people, a group of exact size or `mix`) and their avatars (names only, generic hints, no logos or copied costumes).
+  `tools/gen-groups.mjs` writes `supabase/functions/start-draw/groups.js` from chars.js; run it after changing groups (`--check` verifies).
 - `config.js` — Supabase URL + publishable key (empty until the project exists)
 - `sw.js`, `manifest.webmanifest`, `icons/` — installable app; bump the cache name in `sw.js` when shell files change
 - `vendor/supabase.js` — supabase-js 2.119.2 UMD bundle (vendored)
@@ -47,6 +49,9 @@ auth settings (Site URL, email confirmation) without asking — they affect the 
 - Privacy (`supabase/privacy.sql`, migration `newyear_draw_privacy`): per-dwarf read key (`participants.read_hash`), key sealed
   in the giver's paper as `k`; `ny_recipient(token,key)`; `ny_board` gives aliases + `drawn`/`total` only (legacy draws without
   read keys still get wishlists until reset). Never show per-dwarf activity (counts, drawn state) in the UI.
+- Groups (`supabase/groups.sql`, migration `newyear_draw_groups`): `events.theme` (null = dwarfs, for draws made before v2),
+  `participants.ord`, 30-person limit, 5-arg `ny_internal_apply_draw(..., p_theme)`; start-draw takes `theme` in its body.
+  App versions are 2.0.<run> (versionCode stays the run number).
 - android.yml also builds on `claude/**` branches as a test, but only `main` publishes a release.
 
 ## Still for the user (dashboard)
