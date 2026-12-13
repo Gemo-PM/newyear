@@ -273,8 +273,8 @@ if(!NATIVE&&navigator.storage&&navigator.storage.persist)navigator.storage.persi
 if(!NATIVE&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 if(NATIVE&&Date.now()-(+LS.get('ny-upd-at')||0)>6*3600e3)setTimeout(()=>checkUpdates(false),3000);
 
-function stopTimers(){clearInterval(pollT);clearInterval(chatT);pollT=chatT=null}
-function closeEvent(){stopTimers();ev=null;paper=null;board=null;recip=null;stKey='';editIdx=-1;msgs=[];lastMsg=0}
+function stopTimers(){clearInterval(pollT);clearInterval(chatT);clearInterval(shT);pollT=chatT=shT=null}
+function closeEvent(){stopTimers();SH=null;if(SW&&SW.t)clearInterval(SW.t);SW=null;ev=null;paper=null;board=null;recip=null;stKey='';editIdx=-1;msgs=[];lastMsg=0}
 function appMode(on){document.body.classList.toggle('app',on);$('#tabbar').hidden=!on;$('#appbar').hidden=!on;if(!on)$('#hero').hidden=false}
 async function route(){
   if(recovering)return;
@@ -288,7 +288,7 @@ async function route(){
     try{const id=await rpc('ny_join_event',{p_code:code});toast("You're in the bowl!");history.replaceState(null,'','?t=draw&e='+id)}
     catch(e){toast(errText(e));history.replaceState(null,'',location.pathname)}
     p=new URLSearchParams(location.search)}
-  tab=['home','draw','chat','wish','me'].includes(p.get('t'))?p.get('t'):(p.get('e')?'draw':'home');
+  tab=['home','draw','chat','wish','me','show'].includes(p.get('t'))?p.get('t'):(p.get('e')?'draw':'home');
   const want=p.get('e')||LS.get('ny-ev');
   if(want&&(!ev||ev.id!==want))await loadEvent(want,!!p.get('e'));
   renderTab();
@@ -296,7 +296,7 @@ async function route(){
 async function loadEvent(id,loud){closeEvent();
   try{ev=await rpc('ny_event',{p_event:id})}catch(er){if(loud)toast(errText(er));LS.set('ny-ev',null);ev=null;return}
   LS.set('ny-ev',id);await loadPaper();
-  pollT=setInterval(refresh,20000);chatT=setInterval(pollChat,4000);pollChat();
+  pollT=setInterval(refresh,20000);chatT=setInterval(pollChat,4000);shT=setInterval(()=>{if(tab==='draw'&&!document.hidden)pollShow()},5000);pollChat();
 }
 const lockIcon='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>';
 async function afterPassword(pw){const r=await setupKeys(pw);if(r==='replaced')toast('Your password changed, so your secret key was renewed. If a draw already started, ask its creator to reset it.')}
@@ -353,6 +353,8 @@ function renderNewPassword(){
 
 /* ---------- tabs ---------- */
 function renderTab(){
+  document.body.classList.remove('showmode');
+  if(tab==='show'){window.scrollTo(0,0);document.title='Reveal show · New Year Draw';return renderShow()}
   appMode(true);paintSound();
   document.querySelectorAll('#tabbar [data-tab]').forEach(b=>b.toggleAttribute('aria-current',b.dataset.tab===tab));
   document.querySelectorAll('#tabbar [aria-current]').forEach(b=>b.setAttribute('aria-current','page'));
@@ -403,7 +405,7 @@ async function refresh(){if(!ev||busy||document.hidden)return;
   try{const n=await rpc('ny_event',{p_event:ev.id});const changed=n.status!==ev.status||n.sealed!==ev.sealed;ev=n;
     if(changed){msgs=[];lastMsg=0;await loadPaper();renderTab();pollChat();return}
     if(paper){board=await drpc('ny_board',{p_token:paper.t});await loadRecip()}
-    if(tab==='draw'){renderHeroText();renderX();renderBoard();renderRecip();renderStage()}else if(tab==='wish'){renderRecipList();renderMine()}}catch{}}
+    if(tab==='draw'){renderHeroText();renderX();renderShowCard();renderBoard();renderRecip();renderStage()}else if(tab==='wish'){renderRecipList();renderMine()}}catch{}}
 const recipientRow=()=>paper?recip:null;
 function renderHeroText(){
   const c=[];if(ev.budget)c.push('₱'+ev.budget);const d=fmtDate(ev.date);if(d)c.push(d);c.push(ev.members+' joined');
@@ -414,6 +416,7 @@ function renderDraw(){
   const open=ev.status==='open';
   $('#main').innerHTML=`<div class="stack">
     <section class="card xday" id="xCard" hidden></section>
+    <section class="card shcard" id="shCard" hidden></section>
     <section class="card recip secret" id="recCard" hidden></section>
     ${open?`<section class="card"><h2>Invite people</h2><p class="sub">Send this link or code. Each person joins on their own. Up to 30 people.</p><div class="code">${esc(ev.code)}</div>
       <div class="row start"><button id="copyInv">Copy invite link</button>${navigator.share?'<button class="ghost" id="shareInv">Share</button>':''}</div></section>`:''}
@@ -426,7 +429,7 @@ function renderDraw(){
       <div class="lock">${lockIcon}<span>Even as creator, you can't see who is behind each character or who picked whom. The server seals each person's paper with their own key, and nothing saved in the database links an account to a character.</span></div></section>`
       :(open?'<div class="row start"><button class="ghost danger" id="leaveBtn">Leave this event</button></div>':'')}
   </div>`;
-  renderX();renderBoard();renderRecip();renderStage();bindEvent();
+  renderX();renderShowCard();pollShow();renderBoard();renderRecip();renderStage();bindEvent();
 }
 function renderBoard(){const el=$('#board');if(!el)return;
   if(!board){const fit=ev.members>=3?CH.fits(ev.members).map(g=>g.name):[];
@@ -660,6 +663,161 @@ function bindEvent(){
     try{await rpc('ny_leave_event',{p_event:ev.id});toast('You left the event.');LS.set('ny-ev',null);closeEvent();go('')}catch(er){toast(errText(er))}};
 }
 async function reopen(){const id=ev.id;await loadEvent(id,true);renderTab()}
+
+/* ---------- reveal show (exchange day) ----------
+   The creator's big screen makes a key pair and keeps the private half on that device. Each phone seals
+   {name, photo, pick} to the screen's public key, so the database only holds sealed packets until the screen
+   reveals someone; then (and only then) that person's name and photo are published for the phones. */
+const SH_ALG={name:'RSA-OAEP',hash:'SHA-256'};
+const POSE={Doc:'glasses on your nose, a wise little nod',Grumpy:'frown, eyebrows down, arms crossed',Happy:'the biggest smile you have',
+  Sleepy:'a big yawn, eyes half closed',Bashful:'a shy smile, hand on your cheek',Sneezy:'about to sneeze: scrunch your nose',Dopey:'a goofy grin, ears out'};
+const poseTip=a=>POSE[a]&&THEME()==='dwarfs'?POSE[a]:`copy ${a}'s look and make the face they would make`;
+const prepKey=()=>'ny-prep-'+ev.id;
+const getPrep=()=>{try{return JSON.parse(LS.get(prepKey())||'null')}catch{return null}};
+const isDay=()=>!!(board&&board.date&&board.today>=board.date);
+async function sealPacket(pub,obj){const key=await crypto.subtle.importKey('jwk',pub,SH_ALG,false,['encrypt']);
+  const k=crypto.getRandomValues(new Uint8Array(32)),iv=crypto.getRandomValues(new Uint8Array(12));
+  const ak=await crypto.subtle.importKey('raw',k,'AES-GCM',false,['encrypt']);
+  const c=await crypto.subtle.encrypt({name:'AES-GCM',iv},ak,new TextEncoder().encode(JSON.stringify(obj)));
+  return JSON.stringify({k:b64e(await crypto.subtle.encrypt(SH_ALG,key,k)),iv:b64e(iv),c:b64e(c)})}
+async function openPacket(priv,enc){const j=JSON.parse(enc);const k=await crypto.subtle.decrypt(SH_ALG,priv,b64d(j.k));
+  const ak=await crypto.subtle.importKey('raw',k,'AES-GCM',false,['decrypt']);
+  return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:b64d(j.iv)},ak,b64d(j.c))))}
+
+// camera with the character as a see-through guide; resolves to {n, p} (name, 320px JPEG data URL) or null
+function poseDialog(alias,prev){return new Promise(res=>{const D=260;
+  const ov=document.createElement('div');ov.className='ov';
+  ov.innerHTML=`<div class="dlg pose" role="dialog" aria-modal="true" aria-labelledby="poT"><h2 id="poT">Strike a ${esc(alias)} pose</h2>
+    <p class="sub">Line up your face with the dashed oval, then copy the look.</p>
+    <div class="cam" id="poCam"><video playsinline muted autoplay></video><img alt="" hidden><div class="ghost">${av(alias,D)}</div><div class="oval"></div></div>
+    <p class="tip">💡 <b>${esc(alias)}:</b> ${esc(poseTip(alias))}</p>
+    <label class="zoom" hidden>Zoom<input type="range" id="poZ" min="1" max="3" step="0.01" value="1"></label>
+    <p class="tiny" id="poMsg" hidden></p>
+    <label>Your name, as everyone knows you<input id="poN" maxlength="40" value="${esc(prev&&prev.n||'')}" autocomplete="nickname"></label>
+    <input type="file" id="poF" accept="image/*" hidden>
+    <div class="row end wrap"><button type="button" class="ghost" id="poNo">Never mind</button><button type="button" class="ghost" id="poG">Gallery</button>
+      <button type="button" class="ghost" id="poR" hidden>Retake</button><button type="button" class="gold" id="poT2">📸 Take photo</button><button type="button" class="gold" id="poOk" hidden>Use this photo</button></div></div>`;
+  document.body.appendChild(ov);
+  const q=s=>ov.querySelector(s),vid=q('video'),img=q('img');let stream=null,st={x:0,y:0,s:1},drag=null;
+  const stop=()=>{if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}};
+  const done=v=>{stop();ov.remove();document.removeEventListener('keydown',key);res(v)};const key=e=>{if(e.key==='Escape')done(null)};document.addEventListener('keydown',key);
+  const mode=m=>{const live=m==='live';vid.hidden=!live;img.hidden=live;q('#poT2').hidden=!live||!stream;q('#poR').hidden=live||!navigator.mediaDevices;q('#poOk').hidden=live;q('.zoom').hidden=live};
+  const place=()=>{const w=img.naturalWidth,h=img.naturalHeight;if(!w)return;const c=Math.max(D/w,D/h)*st.s;
+    img.style.width=w*c+'px';img.style.height=h*c+'px';img.style.left=(D-w*c)/2+st.x+'px';img.style.top=(D-h*c)/2+st.y+'px'};
+  const show=src=>{st={x:0,y:0,s:1};q('#poZ').value=1;img.onload=place;img.src=src;mode('img')};
+  const startCam=async()=>{try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:'user',width:{ideal:720},height:{ideal:720}},audio:false});vid.srcObject=stream;mode('live')}
+    catch{q('#poMsg').hidden=false;q('#poMsg').textContent="The camera didn't open. Allow camera access, or pick a photo from your gallery.";q('#poT2').hidden=true;if(prev&&prev.p)show(prev.p)}};
+  if(prev&&prev.p)show(prev.p);else if(navigator.mediaDevices&&navigator.mediaDevices.getUserMedia)startCam();else{q('#poT2').hidden=true}
+  q('#poT2').onclick=()=>{const s=Math.min(vid.videoWidth,vid.videoHeight);if(!s)return;const cv=document.createElement('canvas');cv.width=cv.height=s;const x=cv.getContext('2d');
+    x.translate(s,0);x.scale(-1,1);x.drawImage(vid,(vid.videoWidth-s)/2,(vid.videoHeight-s)/2,s,s,0,0,s,s);stop();show(cv.toDataURL('image/jpeg',.92))};
+  q('#poR').onclick=startCam;
+  q('#poG').onclick=()=>q('#poF').click();
+  q('#poF').onchange=()=>{const f=q('#poF').files[0];if(!f)return;stop();show(URL.createObjectURL(f))};
+  q('#poZ').oninput=()=>{st.s=+q('#poZ').value;place()};
+  const cam=q('#poCam');
+  cam.onpointerdown=e=>{if(img.hidden)return;drag={x:e.clientX-st.x,y:e.clientY-st.y};cam.setPointerCapture(e.pointerId)};
+  cam.onpointermove=e=>{if(!drag)return;st.x=e.clientX-drag.x;st.y=e.clientY-drag.y;place()};
+  cam.onpointerup=cam.onpointercancel=()=>{drag=null};
+  q('#poNo').onclick=()=>done(null);
+  q('#poOk').onclick=()=>{const n=q('#poN').value.trim();if(!n){toast('Type your name first.');q('#poN').focus();return}
+    const O=320,f=O/D,cv=document.createElement('canvas');cv.width=cv.height=O;const x=cv.getContext('2d');x.fillStyle='#222';x.fillRect(0,0,O,O);
+    x.drawImage(img,parseFloat(img.style.left)*f,parseFloat(img.style.top)*f,parseFloat(img.style.width)*f,parseFloat(img.style.height)*f);
+    done({n,p:cv.toDataURL('image/jpeg',.82)})};
+})}
+
+// phones: follow the show, and hand in the sealed packet once the screen is open
+let SH=null,shT=null,shSending=false;
+async function pollShow(){if(!ev||!paper||!board||!isDay())return;
+  try{const have=SH?SH.reveals.length:0,r=await drpc('ny_show_state',{p_token:paper.t,p_have:have});
+    const reveals=(SH&&SH.pub&&r.pub&&JSON.stringify(SH.pub)===JSON.stringify(r.pub)?SH.reveals:[]).concat(r.reveals).filter((x,i,a)=>a.findIndex(y=>y.a===x.a)===i);
+    SH={...r,reveals};
+    const p=getPrep();if(SH.open&&!SH.ready&&p&&p.go&&!shSending)await sendPacket(p);
+    if(tab==='draw')renderShowCard()}catch{}}
+async function sendPacket(p){shSending=true;try{await drpc('ny_show_ready',{p_token:paper.t,p_enc:await sealPacket(SH.pub,{n:p.n,p:p.p,r:paper.r})});SH.ready=true}
+  catch(er){toast(errText(er))}finally{shSending=false}}
+async function getReady(){const prev=getPrep(),r=await poseDialog(paper.a,prev);if(!r)return;LS.set(prepKey(),JSON.stringify({...r,go:1}));
+  if(SH&&SH.open){await sendPacket({...r});toast("You're ready! The big screen will show you when it's your turn.")}
+  else toast("You're ready! It goes to the big screen as soon as the creator opens it.");
+  renderShowCard()}
+const revealOf=a=>SH&&SH.reveals.find(x=>x.a===a);
+const facePair=(a,size)=>{const r=revealOf(a);return`<span class="fp">${av(a,size)}<span class="arr">→</span>${r?(r.p?`<img src="${esc(r.p)}" alt="" width="${size}" height="${size}">`:`<span class="nop" style="width:${size}px;height:${size}px">🙂</span>`):`<span class="q" style="width:${size}px;height:${size}px">?</span>`}</span>`};
+function showLine(n){const nm=a=>{const r=revealOf(a);return r?`${esc(a)} (${esc(r.n)})`:esc(a)};
+  if(!n||!n.k||n.k==='intro')return'The show is about to start.';
+  if(n.k==='giver')return`First to give: ${nm(n.g)}!`;
+  if(n.k==='pick')return`${nm(n.g)}'s pick is… <b>${esc(n.r)}</b>! 🎁`;
+  if(n.k==='recv')return`${nm(n.r)} got a gift from ${nm(n.g)}.`;
+  if(n.k==='wait')return`Waiting for ${esc(n.g)} to get ready…`;
+  if(n.k==='done')return'Everyone has been revealed! 🎉';return''}
+function renderShowCard(){const card=$('#shCard');if(!card)return;if(!paper||!board||!isDay()){card.hidden=true;return}card.hidden=false;
+  const p=getPrep(),ready=SH&&SH.ready,live=SH&&SH.now&&SH.now.k&&SH.now.k!=='intro';
+  const me=p&&p.p?`<img class="mine" src="${esc(p.p)}" alt="" width="56" height="56">`:'';
+  card.innerHTML=`<h2>🎬 Reveal show</h2>
+    ${live?`<p class="showline">${showLine(SH.now)}</p>${SH.reveals.length?`<ul class="shgrid">${SH.reveals.map(r=>`<li>${facePair(r.a,44)}<b>${esc(r.n)}</b><small>${esc(r.a)}</small></li>`).join('')}</ul>`:''}`
+      :`<p class="sub">${ev.is_creator?'Open the big screen on a TV or laptop, then everyone gets ready on their phone. You press Next to reveal people one by one.':'The creator runs the big screen. Get ready now: take a photo and type your name. It stays locked until the big screen reveals you.'}</p>`}
+    <div class="row start shrow">${me}${ready?'<span class="ok">✓ You\'re ready</span>':p&&p.go?'<span class="sub">Ready, waiting for the big screen</span>':''}
+      <button class="${ready||p?'ghost':'gold'}" id="shGo">${p?'Change my photo':'Get ready'}</button>${ev.is_creator?`<a class="btn" href="?t=show&e=${esc(ev.id)}" data-nav="t=show&e=${esc(ev.id)}">Open the big screen</a>`:''}</div>
+    <p class="tiny">${lockIcon}<span>Your photo and name are locked so only the big screen can open them, and nobody sees them until it's your turn.</span></p>`;
+  $('#shGo').onclick=getReady}
+
+// the big screen (creator only)
+let SW=null;
+function renderShow(){document.body.classList.add('showmode');$('#hero').hidden=true;showPit(false);$('#tabbar').hidden=true;$('#appbar').hidden=true;
+  $('#main').className='showpage';
+  if(!ev||!ev.is_creator||!paper||!board){$('#main').innerHTML=`<div class="shmsg"><h1>Only the creator can run the big screen</h1><a class="btn" href="?t=draw${ev?'&e='+esc(ev.id):''}" data-nav="t=draw${ev?'&e='+esc(ev.id):''}">Back</a></div>`;return}
+  if(!isDay()){$('#main').innerHTML=`<div class="shmsg"><h1>The reveal show opens on the exchange day</h1><p>${board.date?esc(fmtDate(board.date)):'Set the exchange date first.'}</p><a class="btn" href="?t=draw&e=${esc(ev.id)}" data-nav="t=draw&e=${esc(ev.id)}">Back</a></div>`;return}
+  $('#main').innerHTML=`<div class="shmsg"><h1>Opening the show…</h1></div>`;startShow().catch(er=>{$('#main').innerHTML=`<div class="shmsg"><h1>The show couldn't open</h1><p>${esc(errText(er))}</p><a class="btn" href="?t=draw&e=${esc(ev.id)}" data-nav="t=draw&e=${esc(ev.id)}">Back</a></div>`})}
+async function startShow(){const kk='ny-show-key-'+ev.id;let k=null;try{k=JSON.parse(LS.get(kk)||'null')}catch{}
+  if(!k){const kp=await crypto.subtle.generateKey({...SH_ALG,modulusLength:2048,publicExponent:new Uint8Array([1,0,1])},true,['encrypt','decrypt']);
+    k={pub:await crypto.subtle.exportKey('jwk',kp.publicKey),priv:await crypto.subtle.exportKey('jwk',kp.privateKey)};LS.set(kk,JSON.stringify(k))}
+  const pub={kty:k.pub.kty,n:k.pub.n,e:k.pub.e,alg:k.pub.alg};
+  await rpc('ny_show_open',{p_event:ev.id,p_pub:pub});
+  if(!board.first){const r=await drpc('ny_exchange_start',{p_token:paper.t});board.first=r.first}
+  SW={pub,priv:await crypto.subtle.importKey('jwk',k.priv,SH_ALG,false,['decrypt']),pk:{},total:0,ready:[],i:+(LS.get('ny-show-i-'+ev.id)||0),shown:-1,t:null};
+  await fetchPackets();paintShow();SW.t=setInterval(async()=>{if(tab!=='show'){clearInterval(SW.t);return}const before=Object.keys(SW.pk).length+'/'+SW.ready.length;await fetchPackets();
+    if(Object.keys(SW.pk).length+'/'+SW.ready.length!==before)paintShow()},4000);
+  document.onkeydown=e=>{if(tab!=='show')return;if(['ArrowRight',' ','Enter','PageDown'].includes(e.key)){e.preventDefault();showStep(1)}else if(['ArrowLeft','PageUp'].includes(e.key)){e.preventDefault();showStep(-1)}}}
+async function fetchPackets(){try{let r=await rpc('ny_show_packets',{p_event:ev.id,p_have:Object.keys(SW.pk)});
+  // the creator's own photo, when this screen is also their phone
+  const mine=getPrep();if(mine&&mine.go&&!r.ready.includes(paper.a)){await drpc('ny_show_ready',{p_token:paper.t,p_enc:await sealPacket(SW.pub,{n:mine.n,p:mine.p,r:paper.r})});r=await rpc('ny_show_packets',{p_event:ev.id,p_have:Object.keys(SW.pk)})}
+  SW.total=r.total;SW.ready=r.ready;
+  for(const x of r.packets){try{SW.pk[x.alias]=await openPacket(SW.priv,x.enc)}catch{}}}catch{}}
+function showSteps(){const S=[{k:'intro'}],P=SW.pk,f=board.first;let a=f;const seen=new Set();
+  if(!P[a]){S.push({k:'wait',g:a});return S}
+  S.push({k:'giver',g:a});
+  for(;;){const r=P[a].r;S.push({k:'pick',g:a,r});
+    if(r===f||seen.has(r)){S.push({k:'done'});break}
+    if(!P[r]){S.push({k:'wait',g:r});break}
+    S.push({k:'recv',g:a,r});seen.add(a);a=r}
+  return S}
+async function showStep(d){const S=showSteps(),i=Math.max(0,Math.min(S.length-1,SW.i+d));if(i===SW.i)return;
+  if(d>0&&S[SW.i]&&S[SW.i].k==='wait')return;SW.i=i;LS.set('ny-show-i-'+ev.id,String(i));paintShow()}
+function shFace(a,size,fade){const p=SW.pk[a];return`<div class="shface${fade?' fade':''}" style="width:${size}px;height:${size}px">${p&&p.p?`<img src="${esc(p.p)}" alt="">`:'<span class="nop">🙂</span>'}<div class="dwl">${av(a,size)}</div></div>`}
+function paintShow(){const S=showSteps();if(SW.i>=S.length)SW.i=S.length-1;const s=S[SW.i],P=SW.pk,N=a=>esc(P[a]?P[a].n:a);
+  const revealed=[];for(let j=0;j<=SW.i;j++){const x=S[j];if(x.k==='giver')revealed.push(x.g);if(x.k==='recv')revealed.push(x.r)}
+  let body='';
+  if(s.k==='intro')body=`<div class="shmid"><h1>${esc(ev.name)}</h1><p class="big">Gift exchange reveal 🎁</p><p>${SW.ready.length} of ${SW.total} ready</p>
+    <div class="shready">${board.board.map(b=>`<span class="${SW.ready.includes(b.alias)?'on':''}">${av(b.alias,56)}</span>`).join('')}</div><p class="hint">Press Next to start</p></div>`;
+  else if(s.k==='wait')body=`<div class="shmid">${av(s.g,200)}<h1>Waiting for ${esc(s.g)}…</h1><p>${esc(s.g)}, open the app and tap Get ready.</p></div>`;
+  else if(s.k==='giver'||s.k==='recv'){const a=s.k==='giver'?s.g:s.r;
+    body=`<div class="shmid"><p class="lbl">${s.k==='giver'?'First to give':`Got a gift from ${N(s.g)}`}</p>${shFace(a,300,true)}<p class="lbl">${esc(a)} is really</p><h1 class="nm">${N(a)}</h1></div>`}
+  else if(s.k==='pick'){const back=s.r===board.first;
+    body=`<div class="shpair"><div>${shFace(s.g,220,false)}<h2>${N(s.g)}</h2></div><div class="gift">🎁</div><div>${back?shFace(s.r,220,false):`<div class="shface" style="width:220px;height:220px"><div class="dwl">${av(s.r,220)}</div></div>`}<h2>${esc(s.r)}${back?` · ${N(s.r)}`:''}</h2></div></div>
+      <p class="big center">${N(s.g)}'s pick is… <b>${esc(s.r)}</b>!${back?' That closes the circle 🎉':''}</p>`}
+  else body=`<div class="shmid"><h1>Everyone is revealed! 🎉</h1><ul class="shall">${revealed.map(a=>`<li>${av(a,64)}<span class="arr">→</span>${shFace(a,64,false)}<b>${N(a)}</b></li>`).join('')}</ul></div>`;
+  $('#main').innerHTML=`<div class="shtop"><b>${esc(ev.name)}</b><span>${s.k==='intro'?'':`${revealed.length} of ${SW.total} revealed`}</span>
+      <button class="ghost sm" id="shFs">Full screen</button><a class="btn ghost sm" href="?t=draw&e=${esc(ev.id)}" data-nav="t=draw&e=${esc(ev.id)}">Exit</a></div>
+    <div class="shbody">${body}</div>
+    <div class="shbot"><div class="chain">${revealed.map(a=>`<span class="c">${P[a]&&P[a].p?`<img src="${esc(P[a].p)}" alt="">`:av(a,52)}</span>`).join('<i>→</i>')}${SW.total>revealed.length?'<i>→</i>'+Array.from({length:Math.min(SW.total-revealed.length,12)},()=>'<span class="q">?</span>').join('<i>→</i>'):''}</div>
+      <div class="ctl"><button class="ghost" id="shBack" ${SW.i?'':'disabled'}>Back</button><button class="gold" id="shNext" ${s.k==='wait'||s.k==='done'?'disabled':''}>Next</button></div></div>`;
+  $('#shNext').onclick=()=>showStep(1);$('#shBack').onclick=()=>showStep(-1);
+  $('#shFs').onclick=()=>{const d=document.documentElement;(document.fullscreenElement?document.exitFullscreen():d.requestFullscreen&&d.requestFullscreen()).catch?.(()=>{})};
+  if(SW.shown!==SW.i){SW.shown=SW.i;
+    if(s.k==='giver'||s.k==='recv'){SFX.unlock();if(!RM)SFX.roll(1.6);setTimeout(()=>{SFX.chime();if(!RM)confetti()},1900)}
+    if(s.k==='pick'){SFX.unlock();SFX.pops(4)}
+    if(s.k==='done'){SFX.chime();confetti()}
+    const a=s.k==='giver'?s.g:s.k==='recv'?s.r:null,p=a&&P[a];
+    rpc('ny_show_publish',{p_event:ev.id,p_now:{k:s.k,g:s.g||null,r:s.r||null},p_reveal:p?{a,n:p.n,p:p.p||''}:null}).catch(()=>{})}}
+
 
 route();
 })();

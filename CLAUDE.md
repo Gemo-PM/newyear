@@ -55,6 +55,11 @@ auth settings (Site URL, email confirmation) without asking — they affect the 
 - Gift marks (`supabase/gifts.sql`, migration `newyear_draw_gifts`): `participants.gift` ({s:ordered|bought,f}) and `cant`
   ({fingerprint: reason}); `ny_gift_mark(token,key,fp,state,reason)` needs the giver's read key. The recipient sees only that
   the gift was ordered/bought (not which item) and per-item "can't get" reasons; never show marks on the board.
+- Reveal show (`supabase/show.sql`, migration `newyear_draw_show`): only on/after the exchange date. The creator's big screen
+  (`?t=show`) makes an RSA key pair (private key in that device's localStorage) via `ny_show_open`; phones seal {name, photo, pick}
+  to it and send with the dwarf token (`ny_show_ready`, packets in `exchange.show_packets`). The screen opens them, steps with Next,
+  and publishes only what it has shown (`ny_show_publish` -> `show_reveals`, read by phones via `ny_show_state`). Photos stay on
+  the phone (localStorage `ny-prep-<event>`) until sent. The APK asks for CAMERA (customize-android.mjs).
 - android.yml also builds on `claude/**` branches as a test, but only `main` publishes a release.
 
 ## Still for the user (dashboard)

@@ -39,6 +39,8 @@ writeFileSync(`${res}/values/ny_colors.xml`, `<?xml version="1.0" encoding="utf-
 const man = 'android/app/src/main/AndroidManifest.xml';
 let m = readFileSync(man, 'utf8');
 if (!m.includes('POST_NOTIFICATIONS')) m = m.replace('</manifest>', '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n</manifest>');
+// camera for the reveal-show photo (the page asks through getUserMedia; Capacitor turns that into the Android prompt)
+if (!m.includes('android.permission.CAMERA')) m = m.replace('</manifest>', '    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n</manifest>');
 m = m.replace(/(<application[^>]*>)/, `$1
         <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_stat_ny" />
         <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/ny_gold" />`);
