@@ -77,6 +77,13 @@ function cleanLink(u){if(!u)return{u:''};let x;try{x=new URL(u)}catch{return{u:'
   if(SHORT_LINK.test(h)||SHORT_LINK.test(h+dir))return{u:'',short:true};
   if(SHOP_HOST.test(x.hostname))x.search='';else for(const k of [...x.searchParams.keys()])if(TRACK_PARAM.test(k))x.searchParams.delete(k);
   x.hash='';return{u:x.href}}
+// share buttons give short links tied to whoever shared them; the open-link function follows one on the server
+// (so the shop never sees this phone) and the app keeps only the product page
+async function openShort(u){const btn=$('#wSave');if(btn){btn.disabled=true;btn.textContent='Opening the link…'}
+  try{const {data,error}=await anon.functions.invoke('open-link',{body:{u}});if(error||!data||!data.u)return{u:'',short:true};
+    const c=cleanLink(fixUrl(data.u));return c.u?c:{u:'',short:true}}
+  catch{return{u:'',short:true}}
+  finally{if(btn){btn.disabled=false;btn.textContent=editIdx>=0?'Save changes':'Add to wishlist'}}}
 const host=u=>{try{return new URL(u).hostname.replace(/^www\./,'')}catch{return'link'}};
 const fmtDate=d=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(d||'');if(!m)return'';return new Date(+m[1],m[2]-1,+m[3]).toLocaleDateString('en-US',{month:'long',day:'numeric',year:'numeric'})};
 const fmtTime=t=>{const d=new Date(t),now=new Date();const tm=d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});return d.toDateString()===now.toDateString()?tm:d.toLocaleDateString('en-US',{month:'short',day:'numeric'})+', '+tm};
@@ -572,8 +579,10 @@ const giftOk=async what=>!GIFT[board.gift]||ask(`Your giver has already ${GIFT[b
 function bindWish(){const wf=$('#wf');if(!wf)return;editIdx=-1;
   const resetForm=()=>{editIdx=-1;wf.reset();$('#wSave').textContent='Add to wishlist';$('#wCancel').hidden=true};
   const save=async list=>{try{board.wishlist=await drpc('ny_set_wishlist',{p_token:paper.t,p_items:list});renderMine();return true}catch(er){toast(errText(er));return false}};
-  wf.onsubmit=async e=>{e.preventDefault();const t=$('#wT').value.trim();if(!t)return;const raw=$('#wU').value.trim(),c=cleanLink(fixUrl(raw)),u=c.u;
-    if(c.short){toast("That's a share link, and it can show who shared it. Open it, then copy the full address from the browser bar instead.");return}
+  wf.onsubmit=async e=>{e.preventDefault();const t=$('#wT').value.trim();if(!t)return;const raw=$('#wU').value.trim();let c=cleanLink(fixUrl(raw));
+    if(c.short)c=await openShort(fixUrl(raw));
+    if(c.short){toast("Couldn't open that share link. Open it in your browser, then copy the full address from the address bar instead.");return}
+    const u=c.u;
     if(raw&&!u){toast("That link doesn't look right. Please check it.");return}
     if(u!==fixUrl(raw))$('#wU').value=u;
     const list=(board.wishlist||[]).map(x=>({...x})),it={t,u,n:$('#wN').value.trim()},wasEdit=editIdx>=0&&editIdx<list.length;

@@ -61,6 +61,9 @@ auth settings (Site URL, email confirmation) without asking — they affect the 
   to it and send with the dwarf token (`ny_show_ready`, packets in `exchange.show_packets`). The screen opens them, steps with Next,
   and publishes only what it has shown (`ny_show_publish` -> `show_reveals`, read by phones via `ny_show_state`). People can Get ready any time
   after the draw; photos stay on the phone (localStorage `ny-prep-<event>`) until sent on the day. The APK asks for CAMERA (customize-android.mjs).
+- Share links: Edge Function `open-link` (verify JWT off, called with the anon client) follows a shop short link
+  (vt.tiktok.com, s.shopee.*, shp.ee, s.lazada.*) on the server, only through shop hosts, and returns where it leads;
+  `openShort` in app.js then keeps only the product page (`cleanLink`). It returns no page content and logs nothing.
 - Android resume: `wake()` in app.js forces a repaint when the app comes back; MainActivity (written by customize-android.mjs)
   recreates the screen if the WebView renderer died and repaints on resume; the tab bar has no blur in the app.
 - android.yml also builds on `claude/**` branches as a test, but only `main` publishes a release.
