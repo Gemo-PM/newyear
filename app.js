@@ -86,8 +86,25 @@ const SITE=NATIVE&&C.site?C.site:location.origin+location.pathname;
 const inviteUrl=code=>SITE+'?join='+encodeURIComponent(code);
 const hero=html=>{$('#heroBody').innerHTML=html};
 const stage=html=>{$('#st').innerHTML=html};
-function wlItem(it,i,edit){const u=/^https:\/\//i.test(it.u||'')?cleanLink(it.u).u:'';
- return`<li><span class="num">${i+1}</span><div class="tx"><b>${esc(it.t)}</b>${it.n?`<div class="nt2">${esc(it.n)}</div>`:''}${u?`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(host(u))} ↗</a>`:''}</div>${edit?`<div class="acts"><button class="ghost sm" data-e="${i}">Edit</button><button class="ghost sm" data-d="${i}">Delete</button></div>`:''}</li>`}
+// gift marks: the giver marks an item ordered, bought, or "can't get" (with one of these reasons)
+const CANT={stock:'Out of stock',budget:'Over the budget',area:'Not available where I am',link:"The link doesn't work",details:'Needs more details (size, color, model)'};
+const GIFT={ordered:'ordered',bought:'bought'};
+// mode: 'mine' (your own list: edit, delete), 'giver' (your pick's list: gift marks), or nothing (read only)
+function wlItem(it,i,mode){const u=/^https:\/\//i.test(it.u||'')?cleanLink(it.u).u:'';
+ const g=mode==='giver'&&recip&&recip.gift&&recip.gift.f===it.f?recip.gift.s:'',x=it.x&&CANT[it.x]?it.x:'';
+ const mark=mode==='mine'?(x?`<div class="mark cant">Your giver can't get this: ${esc(CANT[x])}.</div>`:'')
+   :mode==='giver'?(g?`<div class="mark ok">You ${GIFT[g]} this.</div>`:x?`<div class="mark cant">You can't get this: ${esc(CANT[x])}.</div>`:''):'';
+ const gb=(st,label)=>`<button type="button" class="ghost sm" data-g="${st}" data-f="${esc(it.f||'')}">${label}</button>`;
+ const gacts=mode==='giver'&&it.f?`<div class="gacts">${g!=='ordered'?gb('ordered','I ordered this'):''}${g!=='bought'?gb('bought','I bought this'):''}${x?'':gb('cant',"I can't get this")}${g||x?gb('clear','Undo'):''}</div>`:'';
+ return`<li><span class="num">${i+1}</span><div class="tx"><b>${esc(it.t)}</b>${it.n?`<div class="nt2">${esc(it.n)}</div>`:''}${u?`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(host(u))} ↗</a>`:''}${mark}${gacts}</div>${mode==='mine'?`<div class="acts"><button class="ghost sm" data-e="${i}">Edit</button><button class="ghost sm" data-d="${i}">Delete</button></div>`:''}</li>`}
+// a small list dialog: resolves to the chosen value, or null
+function choose(title,sub,opts,yes){return new Promise(res=>{const ov=document.createElement('div');ov.className='ov';
+  ov.innerHTML=`<div class="dlg pick" role="dialog" aria-modal="true" aria-labelledby="chT"><h2 id="chT">${esc(title)}</h2><p class="sub">${esc(sub)}</p>
+    <div class="pklist" role="radiogroup" aria-labelledby="chT">${opts.map(([v,l],i)=>`<label class="pkopt"><input type="radio" name="ch" value="${esc(v)}" ${i?'':'checked'}><span class="pkname"><b>${esc(l)}</b></span></label>`).join('')}</div>
+    <div class="row end"><button class="ghost" id="chNo">Never mind</button><button id="chYes">${esc(yes)}</button></div></div>`;
+  document.body.appendChild(ov);ov.querySelector('#chYes').focus();
+  const done=v=>{ov.remove();document.removeEventListener('keydown',key);res(v)};const key=e=>{if(e.key==='Escape')done(null)};document.addEventListener('keydown',key);
+  ov.querySelector('#chNo').onclick=()=>done(null);ov.querySelector('#chYes').onclick=()=>done(ov.querySelector('input[name=ch]:checked').value)})}
 
 /* ---------- keys: your private key is locked with your password, in this browser ---------- */
 const RSA={name:'RSA-OAEP',hash:'SHA-256'};
@@ -385,7 +402,7 @@ async function refresh(){if(!ev||busy||document.hidden)return;
   try{const n=await rpc('ny_event',{p_event:ev.id});const changed=n.status!==ev.status||n.sealed!==ev.sealed;ev=n;
     if(changed){msgs=[];lastMsg=0;await loadPaper();renderTab();pollChat();return}
     if(paper){board=await drpc('ny_board',{p_token:paper.t});await loadRecip()}
-    if(tab==='draw'){renderHeroText();renderX();renderBoard();renderRecip();renderStage()}else if(tab==='wish')renderRecipList()}catch{}}
+    if(tab==='draw'){renderHeroText();renderX();renderBoard();renderRecip();renderStage()}else if(tab==='wish'){renderRecipList();renderMine()}}catch{}}
 const recipientRow=()=>paper?recip:null;
 function renderHeroText(){
   const c=[];if(ev.budget)c.push('₱'+ev.budget);const d=fmtDate(ev.date);if(d)c.push(d);c.push(ev.members+' joined');
@@ -511,7 +528,7 @@ function updateBadge(){const b=$('#chatBadge');let n=0;
 function renderWish(){
   const me=paper?paper.a:null,r=recipientRow();
   $('#main').innerHTML=`<div class="stack">
-    ${paper?(board.revealed&&r?`<section class="card recip secret"><div class="me">${av(r.alias,56)}<div><small class="sub" style="margin:0">Your pick</small><b>${esc(r.alias)}'s wishlist</b></div></div><p class="sub" style="margin-top:12px">Updates whenever they change it.</p><ul class="wl" id="recList"></ul></section>`
+    ${paper?(board.revealed&&r?`<section class="card recip secret"><div class="me">${av(r.alias,56)}<div><small class="sub" style="margin:0">Your pick</small><b>${esc(r.alias)}'s wishlist</b></div></div><p class="sub" style="margin-top:12px">Updates whenever they change it.${paper.k?' Mark an item when you order or buy it, or tell them if you can\'t get it. They only see that it came from their giver.':''}</p><ul class="wl" id="recList"></ul></section>`
       :`<section class="card"><h2>Who are you shopping for?</h2><p class="sub">Draw your paper first. Then their wishlist shows up here.</p><div class="row start"><a class="btn gold" href="?t=draw&e=${esc(ev.id)}" data-nav="t=draw&e=${esc(ev.id)}">Go draw</a></div></section>`):''}
     <section class="card"><h2>My wishlist</h2>
       ${paper?`<p class="sub">Your giver sees this under the name <b class="secret">${esc(me)}</b>. Add a link if you want a specific item.</p><ul class="wl" id="myList"></ul>
@@ -522,12 +539,25 @@ function renderWish(){
         <div class="row start"><button id="wSave">Add to wishlist</button><button type="button" class="ghost" id="wCancel" hidden>Cancel</button></div>
       </form>`:`<div class="lock">${lockIcon}<span>${ev.status==='drawn'?"Your paper can't be opened on this account anymore. Ask the creator to reset the draw.":"Your wishlist opens when the draw starts, so it's saved under your character and never under your name."}</span></div>`}
     </section></div>`;
-  renderRecipList();renderMine();bindWish();
+  renderRecipList();renderMine();bindWish();bindGift();
 }
-function renderRecipList(){const el=$('#recList'),r=recipientRow();if(!el||!r)return;
-  el.innerHTML=r.wishlist.length?r.wishlist.map((it,i)=>wlItem(it,i,false)).join(''):`<li class="empty">${esc(r.alias)} hasn't added anything yet. Check back later.</li>`}
+function bindGift(){const el=$('#recList');if(!el)return;
+  el.onclick=async e=>{const b=e.target.closest('button[data-g]');if(!b||!paper||!paper.k)return;const st=b.dataset.g,fp=b.dataset.f;let reason=null;
+    if(st==='cant'){reason=await choose("Why can't you get it?",'Your pick sees this reason on the item so they can change it. They only see that it came from their giver.',Object.entries(CANT),'Tell them');if(!reason)return}
+    b.disabled=true;
+    try{recip=await drpc('ny_gift_mark',{p_token:paper.t,p_key:paper.k,p_fp:fp,p_state:st,p_reason:reason});renderRecipList();
+      toast(st==='ordered'?'Marked as ordered. Your pick is asked not to change their wishlist.':st==='bought'?'Marked as bought. Your pick is asked not to change their wishlist.':st==='cant'?'Your pick will see the reason on that item.':'Mark removed.')}
+    catch(er){toast(errText(er));try{await loadRecip();renderRecipList()}catch{}}}}
+function renderRecipList(){const el=$('#recList'),r=recipientRow();if(!el||!r)return;const mode=paper.k?'giver':'';
+  // a mark whose item was later changed or removed still counts: say so, and let the giver undo it
+  const g=mode&&r.gift&&GIFT[r.gift.s]&&!r.wishlist.some(it=>it.f===r.gift.f)?r.gift:null;
+  el.innerHTML=(g?`<li class="gnote"><span>You marked your gift as ${GIFT[g.s]}. That item was changed or removed since.</span><button type="button" class="ghost sm" data-g="clear" data-f="${esc(g.f)}">Undo</button></li>`:'')+
+    (r.wishlist.length?r.wishlist.map((it,i)=>wlItem(it,i,mode)).join(''):`<li class="empty">${esc(r.alias)} hasn't added anything yet. Check back later.</li>`)}
 function renderMine(){const el=$('#myList');if(!el||!board)return;const w=board.wishlist||[];
-  el.innerHTML=w.length?w.map((it,i)=>wlItem(it,i,true)).join(''):'<li class="empty">Nothing here yet. Add the first thing you want below.</li>'}
+  el.innerHTML=(GIFT[board.gift]?`<li class="gnote"><span>🎁 Your giver has ${GIFT[board.gift]} your gift. Please don't change or remove your wishlist items.</span></li>`:'')+
+    (w.length?w.map((it,i)=>wlItem(it,i,'mine')).join(''):'<li class="empty">Nothing here yet. Add the first thing you want below.</li>')}
+// after the giver ordered or bought, changing the list could make their gift miss
+const giftOk=async what=>!GIFT[board.gift]||ask(`Your giver has already ${GIFT[board.gift]} your gift. ${what} anyway?`,what);
 function bindWish(){const wf=$('#wf');if(!wf)return;editIdx=-1;
   const resetForm=()=>{editIdx=-1;wf.reset();$('#wSave').textContent='Add to wishlist';$('#wCancel').hidden=true};
   const save=async list=>{try{board.wishlist=await drpc('ny_set_wishlist',{p_token:paper.t,p_items:list});renderMine();return true}catch(er){toast(errText(er));return false}};
@@ -536,12 +566,13 @@ function bindWish(){const wf=$('#wf');if(!wf)return;editIdx=-1;
     if(raw&&!u){toast("That link doesn't look right. Please check it.");return}
     if(u!==fixUrl(raw))$('#wU').value=u;
     const list=(board.wishlist||[]).map(x=>({...x})),it={t,u,n:$('#wN').value.trim()},wasEdit=editIdx>=0&&editIdx<list.length;
+    if(wasEdit&&!await giftOk('Change it'))return;
     if(wasEdit)list[editIdx]=it;else{if(list.length>=25){toast('Up to 25 items only.');return}list.push(it)}
     $('#wSave').disabled=true;if(await save(list)){toast(wasEdit?'Item updated.':'Added to your wishlist.');resetForm()}$('#wSave').disabled=false};
   $('#wCancel').onclick=resetForm;
   $('#myList').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const list=(board.wishlist||[]).map(x=>({...x}));
     if(b.dataset.e!=null){const i=+b.dataset.e,it=list[i];if(!it)return;editIdx=i;$('#wT').value=it.t||'';$('#wU').value=it.u||'';$('#wN').value=it.n||'';$('#wSave').textContent='Save changes';$('#wCancel').hidden=false;$('#wT').focus()}
-    if(b.dataset.d!=null){const i=+b.dataset.d;if(!list[i])return;if(!await ask(`Delete "${list[i].t}" from your wishlist?`,'Delete'))return;list.splice(i,1);if(await save(list)){toast('Deleted.');if(editIdx===i)resetForm();else if(editIdx>i)editIdx--}}};
+    if(b.dataset.d!=null){const i=+b.dataset.d;if(!list[i])return;if(GIFT[board.gift]?!await giftOk('Delete it'):!await ask(`Delete "${list[i].t}" from your wishlist?`,'Delete'))return;list.splice(i,1);if(await save(list)){toast('Deleted.');if(editIdx===i)resetForm();else if(editIdx>i)editIdx--}}};
 }
 
 /* ---------- profile tab ---------- */

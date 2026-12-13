@@ -52,6 +52,9 @@ auth settings (Site URL, email confirmation) without asking — they affect the 
 - Groups (`supabase/groups.sql`, migration `newyear_draw_groups`): `events.theme` (null = dwarfs, for draws made before v2),
   `participants.ord`, 30-person limit, 5-arg `ny_internal_apply_draw(..., p_theme)`; start-draw takes `theme` in its body.
   App versions are 2.0.<run> (versionCode stays the run number).
+- Gift marks (`supabase/gifts.sql`, migration `newyear_draw_gifts`): `participants.gift` ({s:ordered|bought,f}) and `cant`
+  ({fingerprint: reason}); `ny_gift_mark(token,key,fp,state,reason)` needs the giver's read key. The recipient sees only that
+  the gift was ordered/bought (not which item) and per-item "can't get" reasons; never show marks on the board.
 - android.yml also builds on `claude/**` branches as a test, but only `main` publishes a release.
 
 ## Still for the user (dashboard)

@@ -275,3 +275,11 @@ body.app .band.tab-chat{padding:0}
 /* privacy screen */
 body.priv .secret:not(.shown){filter:blur(9px);cursor:pointer;-webkit-user-select:none;user-select:none}
 body.priv .secret{transition:filter .25s}
+/* gift marks on wishlist items */
+.mark{display:inline-block;margin-top:6px;padding:4px 10px;border-radius:10px;font-size:13px;font-weight:600;line-height:1.35}
+.mark.ok{background:light-dark(#e3f5e6,#1d3a24);color:light-dark(#1d6b2c,#9be0a8)}
+.mark.cant{background:light-dark(#fde8e4,#3d211c);color:light-dark(#a3321f,#ffb4a6)}
+.gacts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.wl li.gnote{align-items:center;gap:10px;background:color-mix(in srgb,var(--gold) 18%,transparent);border:0;border-radius:12px;padding:10px 12px;margin-bottom:6px;font-weight:600;font-size:14px}
+.wl li.gnote span{flex:1}
+.wl li.gnote+li{border-top:0}
