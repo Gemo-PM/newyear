@@ -69,7 +69,7 @@ async function rpc(fn,args){const {data,error}=await sb.rpc(fn,args||{});if(erro
 async function drpc(fn,args){const {data,error}=await anon.rpc(fn,args||{});if(error)throw error;return data}
 const fixUrl=u=>{u=(u||'').trim();if(!u)return'';if(/^http:\/\//i.test(u))u='https://'+u.slice(7);if(!/^https:\/\//i.test(u))u='https://'+u.replace(/^\/+/,'');try{return new URL(u).href}catch{return''}};
 // shop share links can carry who shared them: drop tracking and share parameters, and refuse short share links
-const SHORT_LINK=/^(s\.shopee\.[a-z.]+|shp\.ee|s\.lazada\.[a-z.]+|c\.lazada\.[a-z.]+|vt\.tiktok\.com|vm\.tiktok\.com|tiktok\.com\/t|a\.co|amzn\.to|bit\.ly|tinyurl\.com|fb\.me|l\.facebook\.com|lm\.facebook\.com)$/i;
+const SHORT_LINK=/^(s\.shopee\.[a-z.]+|([a-z]{2}\.)?shp\.ee|s\.lazada\.[a-z.]+|c\.lazada\.[a-z.]+|vt\.tiktok\.com|vm\.tiktok\.com|tiktok\.com\/t|a\.co|amzn\.to|bit\.ly|tinyurl\.com|fb\.me|l\.facebook\.com|lm\.facebook\.com)$/i;
 const SHOP_HOST=/(^|\.)(shopee\.[a-z.]+|lazada\.[a-z.]+|tiktok\.com|zalora\.[a-z.]+|temu\.com|shein\.com)$/i;
 const TRACK_PARAM=/^(utm_.*|fbclid|gclid|igsh|igshid|si|ref|ref_.*|share.*|sharer.*|uid|user.*|sp_atk|xptdk|smtt|spm|scm|from|clickTrackInfo|laz_.*|af_.*|mmp_pid|_branch.*|is_from_webapp|sender_device|sec_user_id|u_code|tt_from|mibextid|trk.*)$/i;
 function cleanLink(u){if(!u)return{u:''};let x;try{x=new URL(u)}catch{return{u:''}}
@@ -90,13 +90,16 @@ const stage=html=>{$('#st').innerHTML=html};
 const CANT={stock:'Out of stock',budget:'Over the budget',area:'Not available where I am',link:"The link doesn't work",details:'Needs more details (size, color, model)'};
 const GIFT={ordered:'ordered',bought:'bought'};
 // mode: 'mine' (your own list: edit, delete), 'giver' (your pick's list: gift marks), or nothing (read only)
-function wlItem(it,i,mode){const u=/^https:\/\//i.test(it.u||'')?cleanLink(it.u).u:'';
+function wlItem(it,i,mode){const raw=/^https:\/\//i.test(it.u||'')?cleanLink(it.u):{u:''},u=raw.u;
  const g=mode==='giver'&&recip&&recip.gift&&recip.gift.f===it.f?recip.gift.s:'',x=it.x&&CANT[it.x]?it.x:'';
  const mark=mode==='mine'?(x?`<div class="mark cant">Your giver can't get this: ${esc(CANT[x])}.</div>`:'')
    :mode==='giver'?(g?`<div class="mark ok">You ${GIFT[g]} this.</div>`:x?`<div class="mark cant">You can't get this: ${esc(CANT[x])}.</div>`:''):'';
- const gb=(st,label)=>`<button type="button" class="ghost sm" data-g="${st}" data-f="${esc(it.f||'')}">${label}</button>`;
- const gacts=mode==='giver'&&it.f?`<div class="gacts">${g!=='ordered'?gb('ordered','I ordered this'):''}${g!=='bought'?gb('bought','I bought this'):''}${x?'':gb('cant',"I can't get this")}${g||x?gb('clear','Undo'):''}</div>`:'';
- return`<li><span class="num">${i+1}</span><div class="tx"><b>${esc(it.t)}</b>${it.n?`<div class="nt2">${esc(it.n)}</div>`:''}${u?`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(host(u))} ↗</a>`:''}${mark}${gacts}</div>${mode==='mine'?`<div class="acts"><button class="ghost sm" data-e="${i}">Edit</button><button class="ghost sm" data-d="${i}">Delete</button></div>`:''}</li>`}
+ // one row: the chosen mark is highlighted, and tapping it again takes it back
+ const gb=(st,label,on)=>`<button type="button" aria-pressed="${on}" data-g="${on?'clear':st}" data-f="${esc(it.f||'')}">${label}</button>`;
+ const gacts=mode==='giver'&&it.f?`<div class="seg" role="group" aria-label="Mark this item">${gb('ordered','Ordered',g==='ordered')}${gb('bought','Bought',g==='bought')}${gb('cant',"Can't get",!!x)}</div>`:'';
+ // share links can show who shared them: they are never shown, and the owner is asked to replace them
+ const sl=raw.short?(mode==='mine'?`<div class="mark cant">Hidden from your giver: share links can show who shared them. Edit it and paste the full address.</div>`:'<div class="nt2">Link hidden: it was a share link.</div>'):'';
+ return`<li><span class="num">${i+1}</span><div class="tx"><b>${esc(it.t)}</b>${it.n?`<div class="nt2">${esc(it.n)}</div>`:''}${u?`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(host(u))} ↗</a>`:''}${sl}${mark}${gacts}</div>${mode==='mine'?`<div class="acts"><button class="ghost sm" data-e="${i}">Edit</button><button class="ghost sm" data-d="${i}">Delete</button></div>`:''}</li>`}
 // a small list dialog: resolves to the chosen value, or null
 function choose(title,sub,opts,yes){return new Promise(res=>{const ov=document.createElement('div');ov.className='ov';
   ov.innerHTML=`<div class="dlg pick" role="dialog" aria-modal="true" aria-labelledby="chT"><h2 id="chT">${esc(title)}</h2><p class="sub">${esc(sub)}</p>
