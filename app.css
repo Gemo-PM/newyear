@@ -342,3 +342,6 @@ body.showmode #fw,body.showmode #hero{display:none}
 .shbot .ctl{display:flex;gap:10px}.shbot .ctl button{min-width:120px;min-height:52px;font-size:18px}
 .shmsg{display:grid;justify-items:center;gap:12px;text-align:center;padding:20vh 20px}
 .dlg.pose .row{justify-content:center;margin-top:14px}.dlg.pose .row button{flex:1 1 40%}.dlg.pose #poNo{flex-basis:100%;order:3;border:0;min-height:36px}
+
+/* app: no blur behind the tab bar (Android WebView can come back blank from the background with it) */
+.native .tabbar{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--card)}

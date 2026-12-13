@@ -53,6 +53,16 @@ jobs:
       - name: Install Capacitor
         run: npm ci
 
+      - name: Pick the version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # one step per release on main: 2.1.0, 2.1.1 ... 2.1.9, then 2.2.0 (and 2.9.9 -> 3.0.0)
+          LAST=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)
+          V=$(node next-version.mjs "$LAST")
+          echo "Last release: ${LAST:-none}, this build: $V"
+          echo "APP_VERSION=$V" >> "$GITHUB_ENV"
+
       - name: Make the Android project
         run: |
           npm run www
@@ -87,18 +97,18 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="app-2.0.${GITHUB_RUN_NUMBER}"
+          TAG="app-${APP_VERSION}"
           gh release create "$TAG" new-year-draw.apk \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
-            --title "New Year Draw (Android) 2.0.${GITHUB_RUN_NUMBER}" \
-            --notes "Android app for New Year Draw. 2.0: up to 30 people, and character groups like the Seven Dwarfs, Powerpuff Girls, Ninja Turtles or a mix. Download new-year-draw.apk on your phone and open it to install. From 1.0.4 on, new versions install over the old one. Coming from 1.0.3 or older, uninstall it first."
+            --title "New Year Draw (Android) ${APP_VERSION}" \
+            --notes "Android app for New Year Draw: up to 30 people, character groups, gift marks on wishlists, and the reveal show for exchange day. Download new-year-draw.apk on your phone and open it to install. From 1.0.4 on, new versions install over the old one. Coming from 1.0.3 or older, uninstall it first."
 
       - name: Tell app users about the update
         if: github.ref == 'refs/heads/main'
         continue-on-error: true
         run: |
           # notify checks GitHub's latest release itself and sends once per new version
-          TAG="2.0.${GITHUB_RUN_NUMBER}"
+          TAG="${APP_VERSION}"
           for i in 1 2 3 4 5 6; do
             R=$(curl -s -X POST -H 'Content-Type: application/json' -d '{"kind":"release"}' \
               https://dvzmbmhtrncoccnhkhzp.supabase.co/functions/v1/notify || true)

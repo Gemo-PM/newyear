@@ -51,7 +51,7 @@ const n = Number(process.env.GITHUB_RUN_NUMBER || 1);
 const gradle = 'android/app/build.gradle';
 writeFileSync(gradle, readFileSync(gradle, 'utf8')
   .replace(/versionCode \d+/, `versionCode ${n}`)
-  .replace(/versionName "[^"]*"/, `versionName "2.0.${n}"`)
+  .replace(/versionName "[^"]*"/, `versionName "${process.env.APP_VERSION || '0.0.0'}"`)
   // sign every build with mobile/debug.keystore, so a new version installs over the old one
   .replace(/^android \{/m, `android {
     signingConfigs {
@@ -63,3 +63,43 @@ writeFileSync(gradle, readFileSync(gradle, 'utf8')
         }
     }`));
 console.log('android customized, version 2.0.' + n);
+
+// MainActivity: if Android kills the WebView's renderer in the background, start the screen again instead of
+// leaving it blank, and make the WebView repaint when the app comes back to the front
+const act = 'android/app/src/main/java/io/github/gemopm/newyeardraw/MainActivity.java';
+if (!existsSync(act)) throw new Error('MainActivity.java not found at ' + act);
+writeFileSync(act, `package io.github.gemopm.newyeardraw;
+
+import android.os.Bundle;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebView;
+import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.WebViewListener;
+
+public class MainActivity extends BridgeActivity {
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (bridge == null) return;
+        bridge.addWebViewListener(new WebViewListener() {
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                recreate();
+                return true;
+            }
+        });
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (bridge == null) return;
+        WebView w = bridge.getWebView();
+        if (w == null) return;
+        w.onResume();
+        w.resumeTimers();
+        w.invalidate();
+        w.requestLayout();
+    }
+}
+`);

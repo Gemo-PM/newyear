@@ -262,7 +262,14 @@ const tabQs=t=>t==='home'?'':'t='+t+(ev?'&e='+ev.id:'');
 document.querySelectorAll('#tabbar [data-tab]').forEach(b=>b.onclick=()=>{if(b.dataset.tab===tab){window.scrollTo({top:0,behavior:'smooth'});return}go(tabQs(b.dataset.tab))});
 $('#abTitle').onclick=()=>go('');
 $('#sndBtn').onclick=toggleSound;
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ev){refresh();pollChat()}});
+// back from the background: Android's WebView sometimes returns without painting the page, so force a repaint,
+// and rebuild the screen if it came back empty
+function wake(){const r=document.documentElement;r.style.opacity='.999';requestAnimationFrame(()=>requestAnimationFrame(()=>{r.style.opacity=''}));
+  window.dispatchEvent(new Event('resize'));
+  if(!$('#main').children.length&&!$('#hero').textContent.trim())route()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;wake();if(ev){refresh();pollChat()}});
+window.addEventListener('pageshow',e=>{if(e.persisted)wake()});
+if(NATIVE)document.documentElement.classList.add('native');
 
 let deferred=null;
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferred=e;if(tab==='me'&&session)renderMe()});
@@ -296,7 +303,7 @@ async function route(){
 async function loadEvent(id,loud){closeEvent();
   try{ev=await rpc('ny_event',{p_event:id})}catch(er){if(loud)toast(errText(er));LS.set('ny-ev',null);ev=null;return}
   LS.set('ny-ev',id);await loadPaper();
-  pollT=setInterval(refresh,20000);chatT=setInterval(pollChat,4000);shT=setInterval(()=>{if(tab==='draw'&&!document.hidden)pollShow()},5000);pollChat();
+  pollT=setInterval(refresh,20000);chatT=setInterval(pollChat,4000);shT=setInterval(()=>{if(!document.hidden&&(tab==='draw'||(!(SH&&SH.ready)&&(getPrep()||{}).go)))pollShow()},5000);pollChat();
 }
 const lockIcon='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>';
 async function afterPassword(pw){const r=await setupKeys(pw);if(r==='replaced')toast('Your password changed, so your secret key was renewed. If a draw already started, ask its creator to reset it.')}
@@ -737,7 +744,7 @@ async function sendPacket(p){shSending=true;try{await drpc('ny_show_ready',{p_to
   catch(er){toast(errText(er))}finally{shSending=false}}
 async function getReady(){const prev=getPrep(),r=await poseDialog(paper.a,prev);if(!r)return;LS.set(prepKey(),JSON.stringify({...r,go:1}));
   if(SH&&SH.open){await sendPacket({...r});toast("You're ready! The big screen will show you when it's your turn.")}
-  else toast("You're ready! It goes to the big screen as soon as the creator opens it.");
+  else toast(isDay()?"You're ready! It goes to the big screen as soon as the creator opens it.":"You're ready! Open the app on the exchange day so it can go to the big screen.");
   renderShowCard()}
 const revealOf=a=>SH&&SH.reveals.find(x=>x.a===a);
 const facePair=(a,size)=>{const r=revealOf(a);return`<span class="fp">${av(a,size)}<span class="arr">→</span>${r?(r.p?`<img src="${esc(r.p)}" alt="" width="${size}" height="${size}">`:`<span class="nop" style="width:${size}px;height:${size}px">🙂</span>`):`<span class="q" style="width:${size}px;height:${size}px">?</span>`}</span>`};
@@ -748,14 +755,15 @@ function showLine(n){const nm=a=>{const r=revealOf(a);return r?`${esc(a)} (${esc
   if(n.k==='recv')return`${nm(n.r)} got a gift from ${nm(n.g)}.`;
   if(n.k==='wait')return`Waiting for ${esc(n.g)} to get ready…`;
   if(n.k==='done')return'Everyone has been revealed! 🎉';return''}
-function renderShowCard(){const card=$('#shCard');if(!card)return;if(!paper||!board||!isDay()){card.hidden=true;return}card.hidden=false;
+function renderShowCard(){const card=$('#shCard');if(!card)return;if(!paper||!board){card.hidden=true;return}card.hidden=false;const day=isDay(),when=board.date?fmtDate(board.date):'the exchange day';
   const p=getPrep(),ready=SH&&SH.ready,live=SH&&SH.now&&SH.now.k&&SH.now.k!=='intro';
   const me=p&&p.p?`<img class="mine" src="${esc(p.p)}" alt="" width="56" height="56">`:'';
   card.innerHTML=`<h2>🎬 Reveal show</h2>
     ${live?`<p class="showline">${showLine(SH.now)}</p>${SH.reveals.length?`<ul class="shgrid">${SH.reveals.map(r=>`<li>${facePair(r.a,44)}<b>${esc(r.n)}</b><small>${esc(r.a)}</small></li>`).join('')}</ul>`:''}`
+      :!day?`<p class="sub">On ${esc(when)}, the creator shows everyone who was behind each character on a big screen. Get ready now: take a photo and type your name. It stays locked on this phone until then.</p>`
       :`<p class="sub">${ev.is_creator?'Open the big screen on a TV or laptop, then everyone gets ready on their phone. You press Next to reveal people one by one.':'The creator runs the big screen. Get ready now: take a photo and type your name. It stays locked until the big screen reveals you.'}</p>`}
-    <div class="row start shrow">${me}${ready?'<span class="ok">✓ You\'re ready</span>':p&&p.go?'<span class="sub">Ready, waiting for the big screen</span>':''}
-      <button class="${ready||p?'ghost':'gold'}" id="shGo">${p?'Change my photo':'Get ready'}</button>${ev.is_creator?`<a class="btn" href="?t=show&e=${esc(ev.id)}" data-nav="t=show&e=${esc(ev.id)}">Open the big screen</a>`:''}</div>
+    <div class="row start shrow">${me}${ready?'<span class="ok">✓ You\'re ready</span>':p&&p.go?`<span class="sub">${day?'Ready, waiting for the big screen':'✓ Ready for '+esc(when)}</span>`:''}
+      <button class="${ready||p?'ghost':'gold'}" id="shGo">${p?'Change my photo':'Get ready'}</button>${ev.is_creator&&day?`<a class="btn" href="?t=show&e=${esc(ev.id)}" data-nav="t=show&e=${esc(ev.id)}">Open the big screen</a>`:''}</div>
     <p class="tiny">${lockIcon}<span>Your photo and name are locked so only the big screen can open them, and nobody sees them until it's your turn.</span></p>`;
   $('#shGo').onclick=getReady}
 
