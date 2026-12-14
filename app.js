@@ -99,7 +99,8 @@ const GIFT={ordered:'ordered',bought:'bought'};
 // mode: 'mine' (your own list: edit, delete), 'giver' (your pick's list: gift marks), or nothing (read only)
 function wlItem(it,i,mode){const u=/^https:\/\//i.test(it.u||'')?cleanLink(it.u).u:'';
  const g=mode==='giver'&&recip&&recip.gift&&recip.gift.f===it.f?recip.gift.s:'',x=it.x&&CANT[it.x]?it.x:'';
- const mark=mode==='mine'?(x?`<div class="mark cant">Your giver can't get this: ${esc(CANT[x])}.</div>`:'')
+ const mine=mode==='mine'&&board&&GIFT[board.gift]&&board.gift_f&&board.gift_f===it.f?board.gift:'';
+ const mark=mode==='mine'?(mine?`<div class="mark ok">🎁 Your giver ${GIFT[mine]} this.</div>`:x?`<div class="mark cant">Your giver can't get this: ${esc(CANT[x])}.</div>`:'')
    :mode==='giver'?(g?`<div class="mark ok">You ${GIFT[g]} this.</div>`:x?`<div class="mark cant">You can't get this: ${esc(CANT[x])}.</div>`:''):'';
  // one row: the chosen mark is highlighted, and tapping it again takes it back
  const gb=(st,label,on)=>`<button type="button" aria-pressed="${on}" data-g="${on?'clear':st}" data-f="${esc(it.f||'')}">${label}</button>`;
@@ -564,7 +565,7 @@ function bindGift(){const el=$('#recList');if(!el)return;
     if(st==='cant'){reason=await choose("Why can't you get it?",'Your pick sees this reason on the item so they can change it. They only see that it came from their giver.',Object.entries(CANT),'Tell them');if(!reason)return}
     b.disabled=true;
     try{recip=await drpc('ny_gift_mark',{p_token:paper.t,p_key:paper.k,p_fp:fp,p_state:st,p_reason:reason});renderRecipList();
-      toast(st==='ordered'?'Marked as ordered. Your pick is asked not to change their wishlist.':st==='bought'?'Marked as bought. Your pick is asked not to change their wishlist.':st==='cant'?'Your pick will see the reason on that item.':'Mark removed.')}
+      toast(st==='ordered'?'Marked as ordered. Your pick sees it on that item and is asked not to change it.':st==='bought'?'Marked as bought. Your pick sees it on that item and is asked not to change it.':st==='cant'?'Your pick will see the reason on that item.':'Mark removed.')}
     catch(er){toast(errText(er));try{await loadRecip();renderRecipList()}catch{}}}}
 function renderRecipList(){const el=$('#recList'),r=recipientRow();if(!el||!r)return;const mode=paper.k?'giver':'';
   // a mark whose item was later changed or removed still counts: say so, and let the giver undo it
@@ -572,10 +573,14 @@ function renderRecipList(){const el=$('#recList'),r=recipientRow();if(!el||!r)re
   el.innerHTML=(g?`<li class="gnote"><span>You marked your gift as ${GIFT[g.s]}. That item was changed or removed since.</span><button type="button" class="ghost sm" data-g="clear" data-f="${esc(g.f)}">Undo</button></li>`:'')+
     (r.wishlist.length?r.wishlist.map((it,i)=>wlItem(it,i,mode)).join(''):`<li class="empty">${esc(r.alias)} hasn't added anything yet. Check back later.</li>`)}
 function renderMine(){const el=$('#myList');if(!el||!board)return;const w=board.wishlist||[];
-  el.innerHTML=(GIFT[board.gift]?`<li class="gnote"><span>🎁 Your giver has ${GIFT[board.gift]} your gift. Please don't change or remove your wishlist items.</span></li>`:'')+
+  const gi=giftIdx();
+  el.innerHTML=(GIFT[board.gift]?`<li class="gnote"><span>🎁 Your giver has ${GIFT[board.gift]} ${gi>=0?` "${esc(w[gi].t)}". Please don't change or remove that item.`:" your gift. Please don't change or remove your wishlist items."}</span></li>`:'')+
     (w.length?w.map((it,i)=>wlItem(it,i,'mine')).join(''):'<li class="empty">Nothing here yet. Add the first thing you want below.</li>')}
 // after the giver ordered or bought, changing the list could make their gift miss
-const giftOk=async what=>!GIFT[board.gift]||ask(`Your giver has already ${GIFT[board.gift]} your gift. ${what} anyway?`,what);
+// (older servers don't say which item: then every item counts)
+const giftIdx=()=>GIFT[board.gift]&&board.gift_f?(board.wishlist||[]).findIndex(it=>it.f===board.gift_f):-1;
+const giftOk=async(what,i)=>{if(!GIFT[board.gift])return true;const gi=giftIdx();if(board.gift_f&&gi!==i)return true;
+  return ask(`Your giver has already ${GIFT[board.gift]} ${gi===i?'this item':'your gift'}. ${what} anyway?`,what)};
 function bindWish(){const wf=$('#wf');if(!wf)return;editIdx=-1;
   const resetForm=()=>{editIdx=-1;wf.reset();$('#wSave').textContent='Add to wishlist';$('#wCancel').hidden=true};
   const save=async list=>{try{board.wishlist=await drpc('ny_set_wishlist',{p_token:paper.t,p_items:list});renderMine();return true}catch(er){toast(errText(er));return false}};
@@ -586,13 +591,13 @@ function bindWish(){const wf=$('#wf');if(!wf)return;editIdx=-1;
     if(raw&&!u){toast("That link doesn't look right. Please check it.");return}
     if(u!==fixUrl(raw))$('#wU').value=u;
     const list=(board.wishlist||[]).map(x=>({...x})),it={t,u,n:$('#wN').value.trim()},wasEdit=editIdx>=0&&editIdx<list.length;
-    if(wasEdit&&!await giftOk('Change it'))return;
+    if(wasEdit&&!await giftOk('Change it',editIdx))return;
     if(wasEdit)list[editIdx]=it;else{if(list.length>=25){toast('Up to 25 items only.');return}list.push(it)}
     $('#wSave').disabled=true;if(await save(list)){toast(wasEdit?'Item updated.':'Added to your wishlist.');resetForm()}$('#wSave').disabled=false};
   $('#wCancel').onclick=resetForm;
   $('#myList').onclick=async e=>{const b=e.target.closest('button');if(!b)return;const list=(board.wishlist||[]).map(x=>({...x}));
     if(b.dataset.e!=null){const i=+b.dataset.e,it=list[i];if(!it)return;editIdx=i;$('#wT').value=it.t||'';$('#wU').value=it.u||'';$('#wN').value=it.n||'';$('#wSave').textContent='Save changes';$('#wCancel').hidden=false;$('#wT').focus()}
-    if(b.dataset.d!=null){const i=+b.dataset.d;if(!list[i])return;if(GIFT[board.gift]?!await giftOk('Delete it'):!await ask(`Delete "${list[i].t}" from your wishlist?`,'Delete'))return;list.splice(i,1);if(await save(list)){toast('Deleted.');if(editIdx===i)resetForm();else if(editIdx>i)editIdx--}}};
+    if(b.dataset.d!=null){const i=+b.dataset.d;if(!list[i])return;if(GIFT[board.gift]&&(!board.gift_f||giftIdx()===i)?!await giftOk('Delete it',i):!await ask(`Delete "${list[i].t}" from your wishlist?`,'Delete'))return;list.splice(i,1);if(await save(list)){toast('Deleted.');if(editIdx===i)resetForm();else if(editIdx>i)editIdx--}}};
 }
 
 /* ---------- profile tab ---------- */

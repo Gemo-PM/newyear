@@ -54,8 +54,9 @@ auth settings (Site URL, email confirmation) without asking — they affect the 
   App versions (from 2.1.0): `mobile/next-version.mjs` counts up from the last GitHub release, each part 0-9 with carry
   (2.1.9 -> 2.2.0); android.yml sets `APP_VERSION`. versionCode stays the run number.
 - Gift marks (`supabase/gifts.sql`, migration `newyear_draw_gifts`): `participants.gift` ({s:ordered|bought,f}) and `cant`
-  ({fingerprint: reason}); `ny_gift_mark(token,key,fp,state,reason)` needs the giver's read key. The recipient sees only that
-  the gift was ordered/bought (not which item) and per-item "can't get" reasons; never show marks on the board.
+  ({fingerprint: reason}); `ny_gift_mark(token,key,fp,state,reason)` needs the giver's read key. The recipient sees which item
+  was ordered/bought (`ny_board` `gift_f`, migration `newyear_draw_gift_item` in `supabase/gift_item.sql`; only that item
+  warns before edit/delete) and per-item "can't get" reasons, never who the giver is; never show marks on the board.
 - Reveal show (`supabase/show.sql`, migration `newyear_draw_show`): only on/after the exchange date. The creator's big screen
   (`?t=show`) makes an RSA key pair (private key in that device's localStorage) via `ny_show_open`; phones seal {name, photo, pick}
   to it and send with the dwarf token (`ny_show_ready`, packets in `exchange.show_packets`). The screen opens them, steps with Next,
