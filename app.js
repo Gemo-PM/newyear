@@ -612,7 +612,10 @@ function bindGift(){const el=$('#recList');if(!el)return;
     if(st==='cant'){reason=await choose("Why can't you get it?",'Your pick sees this reason on the item so they can change it. They only see that it came from their giver.',Object.entries(CANT),'Tell them');if(!reason)return}
     b.disabled=true;
     try{recip=await drpc('ny_gift_mark',{p_token:paper.t,p_key:paper.k,p_fp:fp,p_state:st,p_reason:reason});renderRecipList();
-      toast(st==='ordered'?'Marked as ordered. Your pick sees it on that item and is asked not to change it.':st==='bought'?'Marked as bought. Your pick sees it on that item and is asked not to change it.':st==='cant'?'Your pick will see the reason on that item.':'Mark removed.')}
+      // tell the pick on the private line too, as "Your giver"
+      if(st==='ordered'||st==='bought'){const it=(recip.wishlist||[]).find(x=>x.f===fp);
+        drpc('ny_pm_send',{p_token:paper.t,p_key:paper.k,p_to:'pick',p_body:`🎁 I ${st} your gift${it?`: "${it.t}"`:''}! Please don't change or remove it from your wishlist.`}).then(()=>pollPm()).catch(()=>{})}
+      toast(st==='ordered'?'Marked as ordered. Your pick sees it on that item and gets a message from "Your giver".':st==='bought'?'Marked as bought. Your pick sees it on that item and gets a message from "Your giver".':st==='cant'?'Your pick will see the reason on that item.':'Mark removed.')}
     catch(er){toast(errText(er));try{await loadRecip();renderRecipList()}catch{}}}}
 function renderRecipList(){const el=$('#recList'),r=recipientRow();if(!el||!r)return;const mode=paper.k?'giver':'';
   // a mark whose item was later changed or removed still counts: say so, and let the giver undo it
