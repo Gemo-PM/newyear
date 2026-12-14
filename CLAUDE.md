@@ -61,7 +61,8 @@ auth settings (Site URL, email confirmation) without asking — they affect the 
   (`?t=show`) makes an RSA key pair (private key in that device's localStorage) via `ny_show_open`; phones seal {name, photo, pick}
   to it and send with the dwarf token (`ny_show_ready`, packets in `exchange.show_packets`). The screen opens them, steps with Next,
   and publishes only what it has shown (`ny_show_publish` -> `show_reveals`, read by phones via `ny_show_state`). People can Get ready any time
-  after the draw; photos stay on the phone (localStorage `ny-prep-<event>`) until sent on the day. The APK asks for CAMERA (customize-android.mjs).
+  after the draw; photos stay on the phone until sent on the day, under `ny-prep-<event>-<hash of the paper token>` so each account
+  on a shared phone has its own (never key it by event alone or by alias). The APK asks for CAMERA (customize-android.mjs).
 - Share links: Edge Function `open-link` (verify JWT off, called with the anon client) follows a shop short link
   (vt.tiktok.com, s.shopee.*, shp.ee, s.lazada.*) on the server, only through shop hosts, and returns where it leads;
   `openShort` in app.js then keeps only the product page (`cleanLink`). It returns no page content and logs nothing.

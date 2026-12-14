@@ -693,8 +693,14 @@ const SH_ALG={name:'RSA-OAEP',hash:'SHA-256'};
 const POSE={Doc:'glasses on your nose, a wise little nod',Grumpy:'frown, eyebrows down, arms crossed',Happy:'the biggest smile you have',
   Sleepy:'a big yawn, eyes half closed',Bashful:'a shy smile, hand on your cheek',Sneezy:'about to sneeze: scrunch your nose',Dopey:'a goofy grin, ears out'};
 const poseTip=a=>POSE[a]&&THEME()==='dwarfs'?POSE[a]:`copy ${a}'s look and make the face they would make`;
-const prepKey=()=>'ny-prep-'+ev.id;
-const getPrep=()=>{try{return JSON.parse(LS.get(prepKey())||'null')}catch{return null}};
+// the photo belongs to one paper (one person), not to the phone: several accounts can share a phone, so the key is a
+// hash of the paper's secret token (not the character's name, so the key shows nothing about who is who)
+const fnv=(s,h)=>{for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619)>>>0;return h.toString(16).padStart(8,'0')};
+const prepKey=()=>'ny-prep-'+ev.id+'-'+fnv(paper.t,2166136261)+fnv(paper.t,0x9747b28c);
+function getPrep(){if(!ev||!paper)return null;const k=prepKey(),old='ny-prep-'+ev.id;
+  // 2.1.0-2.1.2 kept one photo per event: hand it to the first account that opens it here, then drop the old copy
+  if(!LS.get(k)&&LS.get(old)){LS.set(k,LS.get(old));LS.set(old,null)}
+  try{return JSON.parse(LS.get(k)||'null')}catch{return null}}
 const isDay=()=>!!(board&&board.date&&board.today>=board.date);
 async function sealPacket(pub,obj){const key=await crypto.subtle.importKey('jwk',pub,SH_ALG,false,['encrypt']);
   const k=crypto.getRandomValues(new Uint8Array(32)),iv=crypto.getRandomValues(new Uint8Array(12));
