@@ -345,3 +345,9 @@ body.showmode #fw,body.showmode #hero{display:none}
 
 /* app: no blur behind the tab bar (Android WebView can come back blank from the background with it) */
 .native .tabbar{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--card)}
+
+/* anonymous chat */
+.chatin .anonbtn{filter:grayscale(1);opacity:.55}
+.chatin .anonbtn[aria-pressed="true"]{filter:none;opacity:1;background:var(--gold,#f2d48a);border-radius:999px}
+.anonav{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:light-dark(#e9e6f2,#2a2f4a);font-size:18px}
+.bub.anon{border:1px dashed light-dark(#b9b3cc,#4b5275)}

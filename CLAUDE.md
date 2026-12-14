@@ -63,6 +63,9 @@ auth settings (Site URL, email confirmation) without asking — they affect the 
   and publishes only what it has shown (`ny_show_publish` -> `show_reveals`, read by phones via `ny_show_state`). People can Get ready any time
   after the draw; photos stay on the phone until sent on the day, under `ny-prep-<event>-<hash of the paper token>` so each account
   on a shared phone has its own (never key it by event alone or by alias). The APK asks for CAMERA (customize-android.mjs).
+- Anonymous chat (`supabase/chat_anon.sql`, migration `newyear_draw_chat_anon`): `ny_send_message(token, body, anon)` saves an
+  anonymous message with alias `?` and no sender at all; the sender's phone keeps its own ids (`ny-anon-<event>-<token hash>`).
+  `ny_internal_chat_notice` lets any member ask a push for a fresh `?` message (still throttled).
 - Share links: Edge Function `open-link` (verify JWT off, called with the anon client) follows a shop short link
   (vt.tiktok.com, s.shopee.*, shp.ee, s.lazada.*) on the server, only through shop hosts, and returns where it leads;
   `openShort` in app.js then keeps only the product page (`cleanLink`). It returns no page content and logs nothing.

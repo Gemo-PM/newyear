@@ -499,18 +499,29 @@ function renderChatTab(){
     <div class="chatlog" id="chatlog" aria-live="polite"></div>
     <div class="emo" id="emo" hidden>${EMOJI.map(e=>`<button type="button" aria-label="${e}">${e}</button>`).join('')}</div>
     <div class="mnt" id="mnt" hidden></div>
-    <form class="chatin" id="chatf" autocomplete="off"><button type="button" class="icobtn emobtn" id="emoBtn" aria-label="Emoji" aria-expanded="false">😊</button><input id="chatT" maxlength="1000" placeholder="${PRIV()?'Message…':`Message as ${esc(me)}…`}" aria-label="Message" enterkeyhint="send"><button class="sendbtn" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 20 4l-6 16-3-7z"/></svg></button></form>
+    <form class="chatin" id="chatf" autocomplete="off"><button type="button" class="icobtn emobtn" id="emoBtn" aria-label="Emoji" aria-expanded="false">😊</button><button type="button" class="icobtn anonbtn" id="anonBtn" aria-pressed="${anonOn}" aria-label="Send as Anonymous" title="Send as Anonymous">🕶️</button><input id="chatT" maxlength="1000" placeholder="" aria-label="Message" enterkeyhint="send"><button class="sendbtn" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 20 4l-6 16-3-7z"/></svg></button></form>
   </div>`;
+  const paintAnon=()=>{$('#anonBtn').setAttribute('aria-pressed',anonOn);$('#chatT').placeholder=anonOn?'Message as Anonymous…':PRIV()?'Message…':`Message as ${me}…`;
+    $('.chathead span').innerHTML=anonOn?'Sending as <b>Anonymous</b>. Nobody, not even the app, keeps who sent it.':`You're chatting as <b>${esc(me)}</b>. Nobody can see who you are.`};
+  paintAnon();$('#anonBtn').onclick=()=>{anonOn=!anonOn;paintAnon();toast(anonOn?'Anonymous on: your next messages show no character.':`Anonymous off: you're ${me} again.`);$('#chatT').focus()};
   renderChat(true);
   $('#emoBtn').onclick=()=>{const p=$('#emo'),o=p.hidden;p.hidden=!o;$('#emoBtn').setAttribute('aria-expanded',o);if(o)$('#chatlog').scrollTop=1e9};
   $('#emo').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=$('#chatT'),s=i.selectionStart??i.value.length,t=i.selectionEnd??s;
     i.value=i.value.slice(0,s)+b.textContent+i.value.slice(t);const c=s+b.textContent.length;i.focus();i.setSelectionRange(c,c)};
   bindMention();
   $('#chatf').onsubmit=async e=>{e.preventDefault();const inp=$('#chatT'),body=inp.value.trim();if(!body)return;inp.value='';$('#emo').hidden=true;$('#mnt').hidden=true;
-    try{const m=await drpc('ny_send_message',{p_token:paper.t,p_body:body});if(m.id>lastMsg){msgs.push(m);lastMsg=m.id;renderChat(false,[m]);$('#chatlog').scrollTop=1e9}updateBadge();
+    try{const m=await drpc('ny_send_message',anonOn?{p_token:paper.t,p_body:body,p_anon:true}:{p_token:paper.t,p_body:body});if(m.alias==='?')addAnon(m.id);await pollChat();if(m.id>lastMsg){msgs.push(m);lastMsg=m.id;renderChat(false,[m])}$('#chatlog').scrollTop=1e9;updateBadge();
       anon.functions.invoke('notify',{body:{kind:'chat',token:paper.t,id:m.id}}).catch(()=>{})}
     catch(er){inp.value=body;toast(errText(er))}inp.focus()};
 }
+// a short hash of the paper's secret token: keys things this phone keeps for one paper (several accounts can share a phone)
+const fnv=(s,h)=>{for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619)>>>0;return h.toString(16).padStart(8,'0')};
+const tokHash=()=>fnv(paper.t,2166136261)+fnv(paper.t,0x9747b28c);
+// anonymous chat messages: the server keeps no sender, so only this phone knows which ones are yours
+const anonKey=()=>'ny-anon-'+ev.id+'-'+tokHash();
+const myAnon=()=>{try{return JSON.parse(LS.get(anonKey())||'[]')}catch{return[]}};
+const addAnon=id=>LS.set(anonKey(),JSON.stringify([...myAnon(),id].slice(-300)));
+let anonOn=false;
 // @mentions: the names in this draw (some have spaces, like "Iron Man"), longest first so "Sailor Moon" beats "Sailor"
 let mreKey='',mreRx=null;
 const names=()=>board?board.board.map(b=>b.alias):CH.group('dwarfs').names;
@@ -527,9 +538,11 @@ function bindMention(){const inp=$('#chatT'),box=$('#mnt');
   box.onmousedown=e=>e.preventDefault();
   box.onclick=e=>{const b=e.target.closest('button');const t=tok();if(!b||!t)return;const ins='@'+b.dataset.a+' ';
     inp.value=inp.value.slice(0,t.start)+ins+inp.value.slice(t.end);const c=t.start+ins.length;inp.focus();inp.setSelectionRange(c,c);box.hidden=true}}
-function msgHtml(m,prev){const priv=PRIV();if(m.alias==='*')return`<div class="sysmsg"><span>${esc(m.body)}</span><small>${esc(fmtTime(m.at))}</small></div>`;const mine=paper&&m.alias===paper.a&&!priv,same=prev&&prev.alias===m.alias&&new Date(m.at)-new Date(prev.at)<5*60e3;
+function msgHtml(m,prev){const priv=PRIV();if(m.alias==='*')return`<div class="sysmsg"><span>${esc(m.body)}</span><small>${esc(fmtTime(m.at))}</small></div>`;const an=m.alias==='?',mineAnon=an&&paper&&myAnon().includes(m.id),mine=paper&&(m.alias===paper.a||mineAnon)&&!priv;
+  // anonymous messages never run together: two in a row may be from different people
+  const same=!an&&prev&&prev.alias===m.alias&&new Date(m.at)-new Date(prev.at)<5*60e3;
   const tagged=!mine&&!priv&&paper&&mentions(m.body,paper.a);
-  return`<div class="msg ${mine?'mine':''} ${same?'cont':''} ${tagged?'tagged':''}">${mine?'':`<span class="avs">${same?'':av(m.alias,34)}</span>`}<div class="bub">${same?'':`<small>${esc(mine?'You':m.alias)} · ${esc(fmtTime(m.at))}</small>`}<span>${withMentions(esc(m.body))}</span></div></div>`}
+  return`<div class="msg ${mine?'mine':''} ${same?'cont':''} ${tagged?'tagged':''}">${mine?'':`<span class="avs">${same?'':an?'<span class="anonav" aria-hidden="true">🕶️</span>':av(m.alias,34)}</span>`}<div class="bub ${an?'anon':''}">${same?'':`<small>${esc(mine?(an?'You, as Anonymous':'You'):an?'Anonymous':m.alias)} · ${esc(fmtTime(m.at))}</small>`}<span>${withMentions(esc(m.body))}</span></div></div>`}
 function renderChat(full,added){const log=$('#chatlog');if(!log)return;
   const near=log.scrollHeight-log.scrollTop-log.clientHeight<80;
   if(full)log.innerHTML=msgs.length?msgs.map((m,i)=>msgHtml(m,msgs[i-1])).join(''):'<p class="empty center">No messages yet. Say hi as your character! 👋</p>';
@@ -540,7 +553,7 @@ async function pollChat(){if(!paper||document.hidden)return;
     msgs.push(...fresh);lastMsg=fresh[fresh.length-1].id;if(tab==='chat')renderChat(false,fresh);updateBadge()}catch{}}
 function updateBadge(){const b=$('#chatBadge');let n=0;
   if(paper&&ev){const k='ny-seen-'+ev.id;if(tab==='chat'&&!document.hidden&&lastMsg)LS.set(k,String(lastMsg));
-    const seen=+(LS.get(k)||0);n=msgs.filter(m=>m.id>seen&&m.alias!==paper.a).length}
+    const seen=+(LS.get(k)||0);const mine=myAnon();n=msgs.filter(m=>m.id>seen&&m.alias!==paper.a&&!mine.includes(m.id)).length}
   b.textContent=n>9?'9+':String(n);b.hidden=!n}
 
 /* ---------- wishlist tab ---------- */
@@ -695,8 +708,7 @@ const POSE={Doc:'glasses on your nose, a wise little nod',Grumpy:'frown, eyebrow
 const poseTip=a=>POSE[a]&&THEME()==='dwarfs'?POSE[a]:`copy ${a}'s look and make the face they would make`;
 // the photo belongs to one paper (one person), not to the phone: several accounts can share a phone, so the key is a
 // hash of the paper's secret token (not the character's name, so the key shows nothing about who is who)
-const fnv=(s,h)=>{for(let i=0;i<s.length;i++)h=Math.imul(h^s.charCodeAt(i),16777619)>>>0;return h.toString(16).padStart(8,'0')};
-const prepKey=()=>'ny-prep-'+ev.id+'-'+fnv(paper.t,2166136261)+fnv(paper.t,0x9747b28c);
+const prepKey=()=>'ny-prep-'+ev.id+'-'+tokHash();
 function getPrep(){if(!ev||!paper)return null;const k=prepKey(),old='ny-prep-'+ev.id;
   // 2.1.0-2.1.2 kept one photo per event: hand it to the first account that opens it here, then drop the old copy
   if(!LS.get(k)&&LS.get(old)){LS.set(k,LS.get(old));LS.set(old,null)}
