@@ -265,6 +265,7 @@ sb.auth.onAuthStateChange((evt,s)=>{setTimeout(()=>{
 },0)});
 window.addEventListener('popstate',route);
 document.addEventListener('click',e=>{const a=e.target.closest('a[data-nav]');if(!a)return;e.preventDefault();go(a.dataset.nav)});
+document.addEventListener('click',e=>{const b=e.target.closest('.pmgo');if(!b||!ev)return;chatView=b.dataset.pm;go('t=chat&e='+ev.id)});
 function go(qs){history.pushState(null,'',qs?'?'+qs:location.pathname);route()}
 const tabQs=t=>t==='home'?'':'t='+t+(ev?'&e='+ev.id:'');
 document.querySelectorAll('#tabbar [data-tab]').forEach(b=>b.onclick=()=>{if(b.dataset.tab===tab){window.scrollTo({top:0,behavior:'smooth'});return}go(tabQs(b.dataset.tab))});
@@ -289,7 +290,7 @@ if(!NATIVE&&'serviceWorker' in navigator)navigator.serviceWorker.register('sw.js
 if(NATIVE&&Date.now()-(+LS.get('ny-upd-at')||0)>6*3600e3)setTimeout(()=>checkUpdates(false),3000);
 
 function stopTimers(){clearInterval(pollT);clearInterval(chatT);clearInterval(shT);pollT=chatT=shT=null}
-function closeEvent(){stopTimers();SH=null;if(SW&&SW.t)clearInterval(SW.t);SW=null;ev=null;paper=null;board=null;recip=null;stKey='';editIdx=-1;msgs=[];lastMsg=0}
+function closeEvent(){stopTimers();SH=null;if(SW&&SW.t)clearInterval(SW.t);SW=null;ev=null;paper=null;board=null;recip=null;stKey='';editIdx=-1;msgs=[];lastMsg=0;pm={giver:[],pick:[]};pmLast={giver:0,pick:0};chatView='group'}
 function appMode(on){document.body.classList.toggle('app',on);$('#tabbar').hidden=!on;$('#appbar').hidden=!on;if(!on)$('#hero').hidden=false}
 async function route(){
   if(recovering)return;
@@ -494,23 +495,36 @@ const EMOJI='😀 😂 🥹 😍 😘 😎 🤩 🥳 😅 😭 🤔 🙈 🙏 �
 function renderChatTab(){
   const me=paper?paper.a:null,broken=ev.status==='drawn'&&!paper;
   if(!paper){$('#main').innerHTML=`<div class="stack"><section class="card center-card">${av(null,72)}<h2>Group chat</h2><div class="lock">${lockIcon}<span>${broken?"Your paper can't be opened on this account anymore (for example, after a password reset). Ask the creator to reset the draw.":'The chat opens when the draw starts, so everyone can talk as their character without giving themselves away.'}</span></div></section></div>`;return}
+  if(chatView==='pick'&&!hasPick())chatView='group';
   $('#main').innerHTML=`<div class="chatpage">
-    <div class="chathead secret">${av(me,30)}<span>You're chatting as <b>${esc(me)}</b>. Nobody can see who you are.</span></div>
+    <div class="seg chattabs" id="chatTabs" role="tablist" aria-label="Chats">
+      <button type="button" role="tab" data-v="group">Group <i hidden></i></button>
+      ${hasPick()?`<button type="button" role="tab" data-v="pick">My pick <i hidden></i></button>`:''}
+      <button type="button" role="tab" data-v="giver">My giver <i hidden></i></button></div>
+    <div class="chathead secret"><span class="chav"></span><span class="chtx"></span></div>
     <div class="chatlog" id="chatlog" aria-live="polite"></div>
     <div class="emo" id="emo" hidden>${EMOJI.map(e=>`<button type="button" aria-label="${e}">${e}</button>`).join('')}</div>
     <div class="mnt" id="mnt" hidden></div>
     <form class="chatin" id="chatf" autocomplete="off"><button type="button" class="icobtn emobtn" id="emoBtn" aria-label="Emoji" aria-expanded="false">😊</button><button type="button" class="icobtn anonbtn" id="anonBtn" aria-pressed="${anonOn}" aria-label="Send as Anonymous" title="Send as Anonymous">🕶️</button><input id="chatT" maxlength="1000" placeholder="" aria-label="Message" enterkeyhint="send"><button class="sendbtn" aria-label="Send"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12 20 4l-6 16-3-7z"/></svg></button></form>
   </div>`;
-  const paintAnon=()=>{$('#anonBtn').setAttribute('aria-pressed',anonOn);$('#chatT').placeholder=anonOn?'Message as Anonymous…':PRIV()?'Message…':`Message as ${me}…`;
-    $('.chathead span').innerHTML=anonOn?'Sending as <b>Anonymous</b>. Nobody, not even the app, keeps who sent it.':`You're chatting as <b>${esc(me)}</b>. Nobody can see who you are.`};
-  paintAnon();$('#anonBtn').onclick=()=>{anonOn=!anonOn;paintAnon();toast(anonOn?'Anonymous on: your next messages show no character.':`Anonymous off: you're ${me} again.`);$('#chatT').focus()};
+  const paintAnon=()=>{const v=chatView,pk=paper.r;$('#anonBtn').setAttribute('aria-pressed',anonOn);$('#anonBtn').hidden=v!=='group';
+    document.querySelectorAll('#chatTabs [data-v]').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));
+    $('.chathead .chav').innerHTML=v==='pick'?av(pk,30):v==='giver'?'<span class="giverav" aria-hidden="true">🎁</span>':anonOn?'<span class="anonav sm" aria-hidden="true">🕶️</span>':av(me,30);
+    $('.chathead .chtx').innerHTML=v==='pick'?`Private with <b>${esc(pk)}</b>, your pick. They see you only as <b>Your giver</b>, never as ${esc(me)}.`
+      :v==='giver'?`Private with <b>your giver</b>. You don't know who they are, and they know you as <b>${esc(me)}</b>. Only the two of you see this.`
+      :anonOn?'Sending as <b>Anonymous</b>. Nobody, not even the app, keeps who sent it.':`You're chatting as <b>${esc(me)}</b>. Nobody can see who you are.`;
+    $('#chatT').placeholder=v==='pick'?`Message ${pk}…`:v==='giver'?'Message your giver…':anonOn?'Message as Anonymous…':PRIV()?'Message…':`Message as ${me}…`};
+  $('#chatTabs').onclick=e=>{const b=e.target.closest('[data-v]');if(!b||b.dataset.v===chatView)return;chatView=b.dataset.v;$('#mnt').hidden=true;paintAnon();renderChat(true);updateBadge();$('#chatT').focus()};
+  paintAnon();updateBadge();$('#anonBtn').onclick=()=>{anonOn=!anonOn;paintAnon();toast(anonOn?'Anonymous on: your next messages show no character.':`Anonymous off: you're ${me} again.`);$('#chatT').focus()};
   renderChat(true);
   $('#emoBtn').onclick=()=>{const p=$('#emo'),o=p.hidden;p.hidden=!o;$('#emoBtn').setAttribute('aria-expanded',o);if(o)$('#chatlog').scrollTop=1e9};
   $('#emo').onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=$('#chatT'),s=i.selectionStart??i.value.length,t=i.selectionEnd??s;
     i.value=i.value.slice(0,s)+b.textContent+i.value.slice(t);const c=s+b.textContent.length;i.focus();i.setSelectionRange(c,c)};
   bindMention();
   $('#chatf').onsubmit=async e=>{e.preventDefault();const inp=$('#chatT'),body=inp.value.trim();if(!body)return;inp.value='';$('#emo').hidden=true;$('#mnt').hidden=true;
-    try{const m=await drpc('ny_send_message',anonOn?{p_token:paper.t,p_body:body,p_anon:true}:{p_token:paper.t,p_body:body});if(m.alias==='?')addAnon(m.id);await pollChat();if(m.id>lastMsg){msgs.push(m);lastMsg=m.id;renderChat(false,[m])}$('#chatlog').scrollTop=1e9;updateBadge();
+    if(chatView!=='group'){const v=chatView;try{await drpc('ny_pm_send',{p_token:paper.t,p_key:paper.k||null,p_to:v,p_body:body});await pollPm();$('#chatlog').scrollTop=1e9}
+      catch(er){inp.value=body;toast(errText(er))}inp.focus();return}
+    try{const m=await drpc('ny_send_message',anonOn?{p_token:paper.t,p_body:body,p_anon:true}:{p_token:paper.t,p_body:body});if(m.alias==='?')addAnon(m.id);await pollChat();if(m.id>lastMsg){msgs.push(m);lastMsg=m.id;if(chatView==='group')renderChat(false,[m])}$('#chatlog').scrollTop=1e9;updateBadge();
       anon.functions.invoke('notify',{body:{kind:'chat',token:paper.t,id:m.id}}).catch(()=>{})}
     catch(er){inp.value=body;toast(errText(er))}inp.focus()};
 }
@@ -531,7 +545,7 @@ const withMentions=html=>html.replace(MRE(),(x,n)=>{const a=names().find(d=>esc(
 // @ in the chat box: suggest every character in this draw, yours too (a missing name would point at you)
 function bindMention(){const inp=$('#chatT'),box=$('#mnt');
   const tok=()=>{const c=inp.selectionStart??inp.value.length,m=/(^|\s)@([\w-]*)$/.exec(inp.value.slice(0,c));return m?{q:m[2].toLowerCase(),start:c-m[2].length-1,end:c}:null};
-  const show=()=>{const t=tok();const list=t&&board?board.board.map(b=>b.alias).filter(a=>a.toLowerCase().startsWith(t.q)):[];
+  const show=()=>{const t=chatView==='group'?tok():null;const list=t&&board?board.board.map(b=>b.alias).filter(a=>a.toLowerCase().startsWith(t.q)):[];
     box.hidden=!list.length;if(!list.length)return;
     box.innerHTML=list.map(a=>`<button type="button" data-a="${esc(a)}">${av(a,26)}<span>${esc(a)}</span></button>`).join('')};
   inp.addEventListener('input',show);inp.addEventListener('click',show);inp.addEventListener('keyup',e=>{if(e.key.startsWith('Arrow'))show()});
@@ -543,27 +557,47 @@ function msgHtml(m,prev){const priv=PRIV();if(m.alias==='*')return`<div class="s
   const same=!an&&prev&&prev.alias===m.alias&&new Date(m.at)-new Date(prev.at)<5*60e3;
   const tagged=!mine&&!priv&&paper&&mentions(m.body,paper.a);
   return`<div class="msg ${mine?'mine':''} ${same?'cont':''} ${tagged?'tagged':''}">${mine?'':`<span class="avs">${same?'':an?'<span class="anonav" aria-hidden="true">🕶️</span>':av(m.alias,34)}</span>`}<div class="bub ${an?'anon':''}">${same?'':`<small>${esc(mine?(an?'You, as Anonymous':'You'):an?'Anonymous':m.alias)} · ${esc(fmtTime(m.at))}</small>`}<span>${withMentions(esc(m.body))}</span></div></div>`}
+function pmHtml(v,m,prev){const mine=pmMine(v,m),same=prev&&pmMine(v,prev)===mine&&new Date(m.at)-new Date(prev.at)<5*60e3;
+  const who=v==='pick'?paper.r:'Your giver',avt=v==='pick'?av(paper.r,34):'<span class="giverav" aria-hidden="true">🎁</span>';
+  return`<div class="msg ${mine?'mine':''} ${same?'cont':''}">${mine?'':`<span class="avs">${same?'':avt}</span>`}<div class="bub">${same?'':`<small>${esc(mine?(v==='pick'?'You, as Your giver':'You'):who)} · ${esc(fmtTime(m.at))}</small>`}<span>${esc(m.body)}</span></div></div>`}
 function renderChat(full,added){const log=$('#chatlog');if(!log)return;
+  const v=chatView,list=v==='group'?msgs:pm[v],one=(m,p)=>v==='group'?msgHtml(m,p):pmHtml(v,m,p);
+  const empty=v==='pick'?`Ask ${esc(paper.r)} anything: size, color, what they'd love. They won't know it's you. 🤫`:v==='giver'?"Nothing yet. Your giver may ask you something here, and you can tell them anything that helps. 🎁":'No messages yet. Say hi as your character! 👋';
   const near=log.scrollHeight-log.scrollTop-log.clientHeight<80;
-  if(full)log.innerHTML=msgs.length?msgs.map((m,i)=>msgHtml(m,msgs[i-1])).join(''):'<p class="empty center">No messages yet. Say hi as your character! 👋</p>';
-  else if(added&&added.length){const e=log.querySelector('.empty');if(e)e.remove();const start=msgs.length-added.length;log.insertAdjacentHTML('beforeend',added.map((m,i)=>msgHtml(m,msgs[start+i-1])).join(''))}
+  if(full)log.innerHTML=list.length?list.map((m,i)=>one(m,list[i-1])).join(''):`<p class="empty center">${empty}</p>`;
+  else if(added&&added.length){const e=log.querySelector('.empty');if(e)e.remove();const start=list.length-added.length;log.insertAdjacentHTML('beforeend',added.map((m,i)=>one(m,list[start+i-1])).join(''))}
   if(full||near)log.scrollTop=log.scrollHeight}
-async function pollChat(){if(!paper||document.hidden)return;
+// private line between a giver and their pick: 'pick' = you and the one you give to (they see you as "Your giver"),
+// 'giver' = you and the one who gives to you (you never learn who). The server keeps each thread under the pick's name only.
+let chatView='group',pm={giver:[],pick:[]},pmLast={giver:0,pick:0},pmBusy=false;
+const hasPick=()=>!!(paper&&paper.k&&paper.r);
+const pmSeenKey=v=>'ny-seen-pm-'+v+'-'+ev.id+'-'+tokHash();
+const pmMine=(v,m)=>v==='pick'?m.g:!m.g;
+async function pollPm(){if(!paper||!ev||pmBusy||document.hidden)return;pmBusy=true;
+  try{const r=await drpc('ny_pm',{p_token:paper.t,p_key:paper.k||null,p_after_giver:pmLast.giver,p_after_pick:pmLast.pick});
+    for(const v of ['giver','pick']){const fresh=(r[v]||[]).filter(m=>m.id>pmLast[v]);if(!fresh.length)continue;
+      pm[v].push(...fresh);pmLast[v]=fresh[fresh.length-1].id;if(tab==='chat'&&chatView===v)renderChat(false,fresh)}
+    updateBadge()}catch{}finally{pmBusy=false}}
+async function pollChat(){pollPm();if(!paper||document.hidden)return;
   try{const list=await drpc('ny_messages',{p_token:paper.t,p_after:lastMsg});const fresh=list.filter(m=>m.id>lastMsg);if(!fresh.length)return;
-    msgs.push(...fresh);lastMsg=fresh[fresh.length-1].id;if(tab==='chat')renderChat(false,fresh);updateBadge()}catch{}}
+    msgs.push(...fresh);lastMsg=fresh[fresh.length-1].id;if(tab==='chat'&&chatView==='group')renderChat(false,fresh);updateBadge()}catch{}}
+const pmUnread=v=>{const seen=+(LS.get(pmSeenKey(v))||0);return pm[v].filter(m=>m.id>seen&&!pmMine(v,m)).length};
 function updateBadge(){const b=$('#chatBadge');let n=0;
-  if(paper&&ev){const k='ny-seen-'+ev.id;if(tab==='chat'&&!document.hidden&&lastMsg)LS.set(k,String(lastMsg));
-    const seen=+(LS.get(k)||0);const mine=myAnon();n=msgs.filter(m=>m.id>seen&&m.alias!==paper.a&&!mine.includes(m.id)).length}
+  if(paper&&ev){const k='ny-seen-'+ev.id;if(tab==='chat'&&chatView==='group'&&!document.hidden&&lastMsg)LS.set(k,String(lastMsg));
+    const seen=+(LS.get(k)||0);const mine=myAnon();n=msgs.filter(m=>m.id>seen&&m.alias!==paper.a&&!mine.includes(m.id)).length;
+    for(const v of ['giver','pick']){if(tab==='chat'&&chatView===v&&!document.hidden&&pmLast[v])LS.set(pmSeenKey(v),String(pmLast[v]));
+      const u=pmUnread(v);n+=u;const t=document.querySelector(`#chatTabs [data-v="${v}"] i`);if(t){t.textContent=u;t.hidden=!u}}
+    const g=document.querySelector('#chatTabs [data-v="group"] i');if(g){const u=msgs.filter(m=>m.id>seen&&m.alias!==paper.a&&!mine.includes(m.id)).length;g.textContent=u;g.hidden=!u}}
   b.textContent=n>9?'9+':String(n);b.hidden=!n}
 
 /* ---------- wishlist tab ---------- */
 function renderWish(){
   const me=paper?paper.a:null,r=recipientRow();
   $('#main').innerHTML=`<div class="stack">
-    ${paper?(board.revealed&&r?`<section class="card recip secret"><div class="me">${av(r.alias,56)}<div><small class="sub" style="margin:0">Your pick</small><b>${esc(r.alias)}'s wishlist</b></div></div><p class="sub" style="margin-top:12px">Updates whenever they change it.${paper.k?' Mark an item when you order or buy it, or tell them if you can\'t get it. They only see that it came from their giver.':''}</p><ul class="wl" id="recList"></ul></section>`
+    ${paper?(board.revealed&&r?`<section class="card recip secret"><div class="me">${av(r.alias,56)}<div><small class="sub" style="margin:0">Your pick</small><b>${esc(r.alias)}'s wishlist</b></div>${hasPick()?`<button type="button" class="ghost sm pmgo" data-pm="pick">💬 Message</button>`:''}</div><p class="sub" style="margin-top:12px">Updates whenever they change it.${paper.k?' Mark an item when you order or buy it, or tell them if you can\'t get it. They only see that it came from their giver.':''}</p><ul class="wl" id="recList"></ul></section>`
       :`<section class="card"><h2>Who are you shopping for?</h2><p class="sub">Draw your paper first. Then their wishlist shows up here.</p><div class="row start"><a class="btn gold" href="?t=draw&e=${esc(ev.id)}" data-nav="t=draw&e=${esc(ev.id)}">Go draw</a></div></section>`):''}
     <section class="card"><h2>My wishlist</h2>
-      ${paper?`<p class="sub">Your giver sees this under the name <b class="secret">${esc(me)}</b>. Add a link if you want a specific item.</p><ul class="wl" id="myList"></ul>
+      ${paper?`<p class="sub">Your giver sees this under the name <b class="secret">${esc(me)}</b>. Add a link if you want a specific item.</p><div class="row start"><button type="button" class="ghost sm pmgo" data-pm="giver">💬 Message my giver</button></div><ul class="wl" id="myList"></ul>
       <form class="form sep" id="wf" autocomplete="off">
         <label>Item<input id="wT" maxlength="120" placeholder="e.g. 30 oz tumbler" required></label>
         <label>Link (optional)<input id="wU" maxlength="500" inputmode="url" placeholder="https://shopee.ph/…"></label>

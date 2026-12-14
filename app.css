@@ -351,3 +351,14 @@ body.showmode #fw,body.showmode #hero{display:none}
 .chatin .anonbtn[aria-pressed="true"]{filter:none;opacity:1;background:var(--gold,#f2d48a);border-radius:999px}
 .anonav{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:light-dark(#e9e6f2,#2a2f4a);font-size:18px}
 .bub.anon{border:1px dashed light-dark(#b9b3cc,#4b5275)}
+
+/* private line with your pick / your giver */
+.chattabs{margin:8px 12px 0;width:auto}
+.chattabs button[aria-selected="true"]{background:var(--acc);color:var(--acci)}
+.chattabs i{font-style:normal;display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;margin-left:4px;border-radius:9px;background:var(--coral);color:#fff;font-size:11px;font-weight:700;vertical-align:1px}
+.chattabs i[hidden]{display:none}
+.chathead .chav{flex:none;display:grid}
+.giverav{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:light-dark(#fdf3d6,#3a3218);font-size:18px}
+.chathead .giverav,.anonav.sm{width:30px;height:30px;font-size:16px}
+.recip .me{align-items:center}
+.recip .me .pmgo{margin-left:auto}

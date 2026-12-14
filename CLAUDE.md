@@ -66,6 +66,9 @@ auth settings (Site URL, email confirmation) without asking — they affect the 
 - Anonymous chat (`supabase/chat_anon.sql`, migration `newyear_draw_chat_anon`): `ny_send_message(token, body, anon)` saves an
   anonymous message with alias `?` and no sender at all; the sender's phone keeps its own ids (`ny-anon-<event>-<token hash>`).
   `ny_internal_chat_notice` lets any member ask a push for a fresh `?` message (still throttled).
+- Private line (`supabase/pm.sql`, migration `newyear_draw_pm`): `exchange.pm` keeps one thread per pick under the pick's alias
+  (`rcpt`, `from_giver`); the giver proves themselves with their read key (`ny_pm`, `ny_pm_send`), so nothing stores who the
+  giver is. Chat tab has Group / My pick / My giver. No push for these (it would need an alias-to-account link).
 - Share links: Edge Function `open-link` (verify JWT off, called with the anon client) follows a shop short link
   (vt.tiktok.com, s.shopee.*, shp.ee, s.lazada.*) on the server, only through shop hosts, and returns where it leads;
   `openShort` in app.js then keeps only the product page (`cleanLink`). It returns no page content and logs nothing.
